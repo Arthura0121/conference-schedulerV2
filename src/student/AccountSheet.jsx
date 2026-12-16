@@ -1,102 +1,146 @@
 import {useCallback, useEffect, useRef, useState} from 'react'
-import {sb, call} from '../sb.js'
+import {sb, call, googleAccountsEnabled, signOutStudent, startStudentOAuth} from '../sb.js'
 import {Button, Sheet} from '../components/ui.jsx'
 import {dateLabel, hm12, ymd} from '../lib.js'
-import {beginStudentGoogleAuth} from './accountAuth.js'
+import {conferencePage} from './accountAuth.js'
 
-export const studentAccountsEnabled = import.meta.env.VITE_STUDENT_ACCOUNTS === 'true'
-export const googleAccountsEnabled = import.meta.env.VITE_STUDENT_GOOGLE === 'true'
-
-async function snapshot() {
+async function session() {
   const {data, error} = await sb.auth.getSession()
   if (error || !data.session) throw new Error('session_unavailable')
-  const session = data.session
-  const [staff, active, past] = await Promise.all([
-    call('admin_check'), call('my_booking'), call('my_conference_history')
-  ])
-  const {data: current, error: currentError} = await sb.auth.getSession()
-  if (currentError || current.session?.user.id !== session.user.id) throw new Error('session_changed')
-  if (!Array.isArray(active) || !Array.isArray(past)) throw new Error('history_unavailable')
-  return {session, staff: staff === true, active, past}
+  return data.session
+}
+
+async function checkIdentity(id) {
+  if ((await session()).user.id !== id) throw new Error('session_changed')
+}
+
+async function historyPage(cursor) {
+  const rows = await call('my_conference_history', {
+    p_before_end: cursor?.end_at ?? null, p_before_slot: cursor?.slot_id ?? null
+  })
+  return conferencePage(rows)
+}
+
+async function snapshot() {
+  const current = await session()
+  const [staff, active, history] = await Promise.all([call('admin_check'), call('my_booking'), historyPage()])
+  await checkIdentity(current.user.id)
+  return {session: current, staff, active, past: history.items, hasMore: history.hasMore}
 }
 
 function ConferenceItem({item, tz, past}) {
+  const started = Date.parse(item.start_at) <= Date.now()
   return <article className="card student-account-item">
-    <div className="row"><strong>{dateLabel(ymd(item.start_at,tz))}</strong><span className="spacer"/><span className="pill">{past ? 'Past' : 'Reserved'}</span></div>
-    <p>{hm12(item.start_at,tz)} · Period {item.period} · Room {item.room}</p>
+    <div className="student-account-item-heading">
+      <strong>{dateLabel(ymd(item.start_at, tz))}</strong>
+      <span className="pill">{past ? 'Past' : started ? 'In progress' : 'Reserved'}</span>
+    </div>
+    <p>{hm12(item.start_at, tz)} · Period {item.period} · Room {item.room}</p>
     {item.assignment && <p className="small student-account-assignment">{item.assignment}</p>}
   </article>
 }
 
-export default function AccountSheet({tz, onClose}) {
-  const [state,setState]=useState(null), [error,setError]=useState(''), [working,setWorking]=useState(false)
-  const alive=useRef(false), action=useRef(false)
-  const refresh=useCallback(async()=>{
+export default function AccountSheet({tz, onClose, bookingKey}) {
+  const [state, setState] = useState(null)
+  const [error, setError] = useState('')
+  const [working, setWorking] = useState(false)
+  const mounted = useRef(false)
+  const action = useRef(false)
+  const refreshId = useRef(0)
+
+  const refresh = useCallback(async () => {
+    const id = ++refreshId.current
     setError('')
-    try {const result=await snapshot();if(alive.current)setState(result)}
-    catch {if(alive.current){setState(null);setError('Could not load your conferences. Your reservations have not been changed. Please try again.')}}
-  },[])
-  useEffect(()=>{alive.current=true;refresh();return()=>{alive.current=false}},[refresh])
-  const google=async(mode)=>{
-    if(action.current || !googleAccountsEnabled) return
-    action.current=true;setWorking(true);setError('')
     try {
-      const fresh=await snapshot()
-      if(!alive.current)return
-      if(fresh.staff)throw new Error('staff_session')
-      if(fresh.session.user.id!==state?.session.user.id)throw new Error('session_changed')
-      // Release no holds and never sign out the anonymous session to start OAuth.
-      // The caller opens this sheet only when no booking flow is in progress.
-      await beginStudentGoogleAuth(sb.auth,{session:fresh.session,hasGuestRecords:fresh.active.length+fresh.past.length>0,mode,redirectTo:location.origin+location.pathname})
+      const result = await snapshot()
+      if (mounted.current && id === refreshId.current) setState(result)
     } catch {
-      if(alive.current)setError('Google sign-in could not be started. You can keep using this guest session. If your Google account already exists and you have guest reservations, contact your teacher before switching accounts.')
-    } finally {action.current=false;if(alive.current)setWorking(false)}
+      if (mounted.current && id === refreshId.current) {
+        setState(null)
+        setError('Could not load your conferences. Please try again.')
+      }
+    }
+  }, [])
+  useEffect(() => {
+    mounted.current = true
+    refresh()
+    return () => { mounted.current = false; refreshId.current++ }
+  }, [refresh, bookingKey])
+
+  const run = async (work, message) => {
+    if (action.current) return
+    action.current = true
+    setWorking(true)
+    setError('')
+    try { await work() }
+    catch { if (mounted.current) setError(message) }
+    finally {
+      action.current = false
+      if (mounted.current) setWorking(false)
+    }
   }
-  const signOut=async()=>{
-    if(action.current)return
-    action.current=true;setWorking(true);setError('')
-    try{
-      const fresh=await snapshot()
-      if(!alive.current)return
-      if(fresh.staff || fresh.session.user.is_anonymous!==false || fresh.session.user.id!==state?.session.user.id)throw new Error('session_changed')
-      const {error}=await sb.auth.signOut({scope:'local'})
-      if(error)throw error
-      try{sessionStorage.removeItem('student_name');sessionStorage.removeItem('student_assignment')}catch{}
-      location.replace(location.origin+location.pathname)
-    }catch{if(alive.current)setError('Could not sign out. Please try again.')}
-    finally{action.current=false;if(alive.current)setWorking(false)}
-  }
-  const guest=state?.session.user.is_anonymous===true
-  const permanent=state?.session.user.is_anonymous===false
-  const empty=state && state.active.length===0 && state.past.length===0
-  return <Sheet label="My conferences" title="My conferences" onClose={onClose}>
+
+  const google = mode => run(async () => {
+    const fresh = await snapshot()
+    if (!mounted.current) return
+    if (fresh.staff || fresh.session.user.id !== state?.session.user.id) throw new Error('session_changed')
+    await startStudentOAuth({
+      session: fresh.session, mode, hasGuestRecords: fresh.active.length > 0 || fresh.past.length > 0
+    })
+  }, 'Could not start Google sign-in. Try again or continue booking as a guest.')
+
+  const signOut = () => run(async () => {
+    const current = await session()
+    if (!mounted.current) return
+    if (current.user.is_anonymous !== false || current.user.id !== state?.session.user.id) {
+      throw new Error('session_changed')
+    }
+    await signOutStudent()
+  }, 'Could not sign out. Please try again.')
+
+  const more = () => run(async () => {
+    const id = refreshId.current
+    const next = await historyPage(state.past.at(-1))
+    await checkIdentity(state.session.user.id)
+    if (!mounted.current || id !== refreshId.current) return
+    setState({...state, past: [...state.past, ...next.items], hasMore: next.hasMore})
+  }, 'Could not load more conferences. Please try again.')
+
+  const guest = state?.session.user.is_anonymous === true
+  const hasRecords = state && (state.active.length > 0 || state.past.length > 0)
+  return <Sheet label="My conferences and account" title="My conferences and account" onClose={onClose}>
     <div className="stack student-account">
       {error && <div role="alert" className="banner bad">{error}</div>}
-      {!state ? <>{!error?<p role="status">Loading your conferences…</p>:<Button onClick={refresh}>Try again</Button>}</> :
-       state.staff ? <div className="card"><h3>Teacher session</h3><p>Manage teacher access in the teacher portal.</p><a href="#admin">Open teacher portal</a></div> : <>
-        <section className="card stack" aria-label="Account">
-          <div className="row"><h3>{guest?'Guest mode':permanent?'Signed in':'Account'}</h3><span className="spacer"/><span className="pill">{guest?'This browser':permanent?'Across devices':'Session'}</span></div>
-          {guest ? <p>Your conferences are saved to this browser's guest session. Clearing browser data or changing devices can remove your access.</p> : permanent ? <p className="student-account-assignment">{state.session.user.email || 'Your account'} · Your history follows your account across devices.</p> : <p>Your account type could not be verified.</p>}
-          {guest && googleAccountsEnabled && <>
-            <Button variant="primary" disabled={working} onClick={()=>google('link')}>Connect Google account</Button>
-            <p className="small">Connect your guest session to a new Google identity to keep its existing reservations. School restrictions may prevent sign-in; guest booking remains available.</p>
-            {empty && <Button disabled={working} onClick={()=>google('login')}>Sign in to an existing Google account</Button>}
-            {!empty && <p className="small">Already have a separate Google account here? Ask your teacher about transferring your guest reservations safely.</p>}
-          </>}
-          {guest && !googleAccountsEnabled && <p className="small">Google sign-in is not enabled yet. You can continue booking as a guest.</p>}
-          {permanent && <Button disabled={working} onClick={signOut}>Sign out on this device</Button>}
-        </section>
-        <section className="stack" aria-label="Active conferences">
-          <h3>Current reservation</h3>
-          {state.active.length?state.active.map(item=><ConferenceItem key={item.slot_id} item={item} tz={tz}/>):<p className="small">No active reservation. You can reserve an available time.</p>}
-        </section>
-        <section className="stack" aria-label="Past conferences">
-          <h3>Past conferences ({state.past.length})</h3>
-          {state.past.length?state.past.map(item=><ConferenceItem key={item.slot_id} item={item} tz={tz} past/>):<p className="small">No past conferences yet.</p>}
-          <p className="small">Past means the scheduled end time has passed; it does not confirm attendance.</p>
-        </section>
-        <Button disabled={working} onClick={refresh}>Refresh conferences</Button>
-       </>}
+      {!state ? (error ? <Button onClick={refresh}>Try again</Button> : <p role="status">Loading your conferences…</p>)
+        : state.staff ? <section className="card stack">
+          <h3>Teacher session</h3>
+          <a href="#admin" onClick={onClose}>Open teacher portal</a>
+          <Button disabled={working} onClick={signOut}>Switch to guest booking</Button>
+        </section> : <>
+          <section className="card stack" aria-label="Account">
+            <h3>{guest ? 'Guest session' : 'Student account'}</h3>
+            {guest ? <p>Your guest conferences are saved to this browser. Keep its site data to retain access.</p>
+              : <p className="student-account-assignment">{state.session.user.email || 'Signed in'} · Your history is available on other devices.</p>}
+            {guest && googleAccountsEnabled && <>
+              <Button variant="primary" disabled={working} onClick={() => google('link')}>Connect a Google account</Button>
+              <p className="small">Connect Google to keep these reservations and access them on other devices.</p>
+              {hasRecords ? <p className="small">If your Google account already has a scheduler profile, ask your teacher for help before switching.</p>
+                : <Button disabled={working} onClick={() => google('login')}>Sign in to an existing Google account</Button>}
+            </>}
+            {!guest && <Button disabled={working} onClick={signOut}>Sign out on this device</Button>}
+          </section>
+          <section className="stack" aria-label="Current reservation">
+            <h3>Current reservation</h3>
+            {state.active.length ? state.active.map(item => <ConferenceItem key={item.slot_id} item={item} tz={tz} />)
+              : <p className="small">You have no active reservation.</p>}
+          </section>
+          <section className="stack" aria-label="Past conferences">
+            <h3>Past conferences</h3>
+            {state.past.length ? state.past.map(item => <ConferenceItem key={item.slot_id} item={item} tz={tz} past />)
+              : <p className="small">No past conferences yet.</p>}
+            {state.hasMore && <Button disabled={working} onClick={more}>Load more conferences</Button>}
+          </section>
+        </>}
     </div>
   </Sheet>
 }

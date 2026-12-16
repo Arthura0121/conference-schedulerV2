@@ -47,7 +47,7 @@ begin execute 'set local role anon'; begin execute stmt; exception when others t
 create or replace function pg_temp.run_db_tests() returns table(test_result text,assertions_passed int,assertions_expected int,leftover_test_rows bigint,settings_restored boolean)
 language plpgsql as $$
 declare A uuid:='11111111-1111-1111-1111-111111111111'; S1 uuid:='22222222-2222-2222-2222-222222222222'; S2 uuid:='33333333-3333-3333-3333-333333333333'; S3 uuid:='44444444-4444-4444-4444-444444444444';
- k1 uuid:='aaaaaaaa-0000-0000-0000-000000000001'; k2 uuid:='aaaaaaaa-0000-0000-0000-000000000002'; k3 uuid:='aaaaaaaa-0000-0000-0000-000000000003'; k4 uuid:='aaaaaaaa-0000-0000-0000-000000000004'; k5 uuid:='aaaaaaaa-0000-0000-0000-000000000005'; k6 uuid:='aaaaaaaa-0000-0000-0000-000000000006'; e1 timestamptz; t text; n int; r text;
+ k1 uuid:='aaaaaaaa-0000-0000-0000-000000000001'; k2 uuid:='aaaaaaaa-0000-0000-0000-000000000002'; k3 uuid:='aaaaaaaa-0000-0000-0000-000000000003'; k4 uuid:='aaaaaaaa-0000-0000-0000-000000000004'; k5 uuid:='aaaaaaaa-0000-0000-0000-000000000005'; k6 uuid:='aaaaaaaa-0000-0000-0000-000000000006'; e1 timestamptz; hold_started timestamptz; t text; n int; r text;
  before_cfg jsonb; npass int; was_called boolean; leftover bigint; restored boolean;
 begin
  select to_jsonb(s) into before_cfg from settings s;
@@ -84,8 +84,9 @@ begin
  perform pg_temp.ok(pg_temp.anon('select list_slots()') like 'permission denied%','anon role cannot call functions');
  perform pg_temp.ok(pg_get_function_result('list_slots()'::regprocedure) not like '%name%','list_slots exposes no names');
  -- holds
+ hold_started:=clock_timestamp();
  e1:=pg_temp.val(S1,'select hold_slot('''||k1||''')')::timestamptz;
- perform pg_temp.ok(e1=now()+interval '20 seconds','hold lasts exactly 20 seconds from DB clock');
+ perform pg_temp.ok(e1 between hold_started+interval '20 seconds' and clock_timestamp()+interval '20 seconds','hold lasts exactly 20 seconds from DB clock');
  perform pg_temp.ok(pg_temp.as_user(S2,'select hold_slot('''||k1||''')')='taken','second student blocked by hold');
  perform pg_temp.ok(pg_temp.val(S1,'select hold_slot('''||k1||''')')::timestamptz=e1,'re-hold does not extend');
  perform pg_temp.ok(pg_temp.as_user(S2,'select confirm_booking('''||k1||''',''B'',''x'')')='hold_expired','cannot confirm someone else''s hold');

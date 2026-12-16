@@ -6,7 +6,7 @@ Branch: `aurora-after-dark`. LIVE `main` and conference-LIVE must stay unchanged
 - Student: After Dark monthly calendar, auto Focus Week, enhanced daily panel, appointment list, booking countdown, confirmation, My Booking, and privacy-preserving roster.
 - Teacher: command-center Overview plus themed Schedule, Bookings, Settings, Lockdown, editing panels, filtering and bulk action surfaces.
 - Responsive layouts, accessible controls and reduced-motion styles.
-- TEST-only migration `004_after_dark_15_second_hold.sql`, plus updated client timer, expiry checks, and teacher copy.
+- TEST-only migration `0040_after_dark_15_second_hold.sql`, plus updated client timer, expiry checks, and teacher copy.
 - Existing audio preference is on by default and remains user-mutable. Sound effects are triggered only by explicit actions.
 
 ## Do not ship until verified

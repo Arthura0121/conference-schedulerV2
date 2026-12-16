@@ -38,3 +38,28 @@ test('provider failure is returned without a fallback sign-out or session reset'
   await assert.rejects(beginStudentGoogleAuth(auth,{session,redirectTo,mode:'link'}),/provider_disabled/)
   assert.equal(calls.length,0)
 })
+
+test('a returned Google session must keep the original identity during linking', async () => {
+  const {validGoogleSession} = await import('../../src/student/accountAuth.js')
+  const user = {id: 'guest', is_anonymous: false, identities: [{provider: 'google'}]}
+  assert.equal(validGoogleSession({user}, 'guest'), true)
+  assert.equal(validGoogleSession({user}, 'different'), false)
+  assert.equal(validGoogleSession({user}), true)
+  assert.equal(validGoogleSession({user: {...user, is_anonymous: true}}), false)
+  assert.equal(validGoogleSession({user: {...user, identities: [{provider: 'email'}]}}), false)
+})
+
+test('PKCE navigation is explicit and uses basic Google identity scopes', async () => {
+  const {auth, calls} = fixture()
+  await beginStudentGoogleAuth(auth, {session, redirectTo, mode: 'link'})
+  assert.deepEqual(calls[0][1].options, {
+    redirectTo, scopes: 'openid email profile', queryParams: {prompt: 'select_account'}, skipBrowserRedirect: true
+  })
+})
+
+test('history has a stable page size and lookahead', async () => {
+  const {conferencePage} = await import('../../src/student/accountAuth.js')
+  const rows = Array.from({length: 26}, (_, id) => ({id}))
+  assert.deepEqual(conferencePage(rows), {items: rows.slice(0, 25), hasMore: true})
+  assert.deepEqual(conferencePage(rows.slice(0, 25)), {items: rows.slice(0, 25), hasMore: false})
+})

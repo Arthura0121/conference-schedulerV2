@@ -17,9 +17,9 @@ for(const m of sql.matchAll(/create table (\w+)/g)) (new RegExp(`enable row leve
 // every policy anywhere may exist ONLY on realtime.messages, only for SELECT (receive). No insert/update/delete/all policy => browsers cannot send or forge signals.
 {const pols=[...sqlAll.matchAll(/create policy\s+(\w+)\s+on\s+([\w.]+)\s+for\s+(\w+)/gi)];pols.every(m=>m[2]==='realtime.messages'&&m[3].toLowerCase()==='select')?pass('RLS policies exist only on realtime.messages and only FOR SELECT ('+pols.length+')'):fail('unexpected policy shape',pols.map(m=>m.slice(1).join(' ')).join('; '))}
 // 2 functions
-const fns=[...sqlAll.matchAll(/create function (\w+)\(([\s\S]*?)\) returns [\s\S]*?\$\$([\s\S]*?)\$\$;/g)]
+const fns=[...sqlAll.matchAll(/create\s+(?:or replace\s+)?function\s+(?:public\.)?(\w+)\(([^)]*)\)\s+returns\b[^$]*\$\$([\s\S]*?)\$\$\s*;/gi)]
 ;(sqlAll.match(/\$\$/g)||[]).length%2===0?pass('balanced $$ quoting'):fail('unbalanced $$')
-for(const [,n,,b] of fns) if(n.startsWith('admin_')&&n!=='admin_check') b.includes('require_admin()')?pass('server-side admin check: '+n):fail('missing require_admin: '+n)
+for(const [,n,,b] of fns) if(n.startsWith('admin_')&&n!=='admin_check') /require_admin\(\)/.test(b)?pass('server-side admin check: '+n):fail('missing require_admin: '+n)
 for(const [,n,,b] of fns) if(/security definer/.test(sqlAll.slice(sqlAll.lastIndexOf('create function '+n),sqlAll.lastIndexOf('create function '+n)+800))&&!/set search_path/.test(sqlAll.slice(sqlAll.lastIndexOf('create function '+n),sqlAll.lastIndexOf('create function '+n)+800)))fail('search_path unset: '+n)
 const names=new Set(fns.map(f=>f[1])),helpers=new Set(['require_admin','log_event','is_locked','touch_edit_lock','log_event2','rt_notify','rt_trg_changed','rt_trg_events','bulk_classify','rt_is_admin'])
 const used=new Set(walk(path.join(root,'src')).flatMap(f=>[...fs.readFileSync(f,'utf8').matchAll(/(?:call|rpc)\(\s*'(\w+)'/g)].map(m=>m[1])))
@@ -84,7 +84,7 @@ for(const [,n,,b0] of fns){const b=b0.replace(/--.*$/gm,'').replace(/'(?:[^']|''
 // 2f. live-update wiring (the "stale teacher dashboard" bug): both pages poll through startPolling and return its cleanup
 {const A=rd('src/Admin.jsx'),S=rd('src/App.jsx'),T='live updates: '
  ;/startRealtime\(\{client:sb,topic:TOPIC_ADMIN,refresh:\(\)=>rf\.current\(\)[^;]*\);lv\.current=h;return\(\)=>\{h\.stop\(\)/.test(A)&&/fallbackMs:ADMIN_POLL_MS/.test(A)?pass(T+'teacher page opens the private admin channel, keeps polling as fallback, and returns stop() as cleanup'):fail(T+'teacher realtime wiring missing')
- ;/startRealtime\(\{client:sb,topic:TOPIC_PUBLIC,refresh:load[^;]*\);lv\.current=h;return\(\)=>\{h\.stop\(\)/.test(S)&&/if\(admin\|\|!configured\)return/.test(S)&&/fallbackMs:STUDENT_POLL_MS/.test(S)?pass(T+'student page opens the public channel (not behind the teacher page), keeps polling as fallback, and returns stop() as cleanup'):fail(T+'student realtime wiring missing')
+ ;/startRealtime\(\{client:sb,topic:TOPIC_PUBLIC,refresh:load[^;]*?return\s*\(\)\s*=>\s*\{\s*h\.stop\(\)/.test(S)&&/if\s*\(admin\s*\|\|\s*!configured\)\s*return/.test(S)&&/fallbackMs:STUDENT_POLL_MS/.test(S)?pass(T+'student page opens the public channel (not behind the teacher page), keeps polling as fallback, and returns stop() as cleanup'):fail(T+'student realtime wiring missing')
  ;!/startPolling\(/.test(A+S)?pass(T+'pages no longer use polling as the primary mechanism (realtime.js owns the fallback timer)'):fail(T+'startPolling still used by a page')
  ;!/catch\s*\{\s*setOk\(false\)\s*\}/.test(A)?pass(T+'a failed fetch no longer logs the teacher out'):fail(T+'catch{setOk(false)} still present')
  ;/await refresh\(\)\}/.test(A)&&(A.match(/isLatest\(id\)/g)||[]).length>=3?pass(T+'teacher actions refetch afterwards; stale responses are ignored'):fail(T+'refetch-after-action or stale-response guard missing')
@@ -108,7 +108,7 @@ for(const [,n,,b0] of fns){const b=b0.replace(/--.*$/gm,'').replace(/'(?:[^']|''
  ;!/https?:\/\/|@import|@font-face|url\(/i.test(allCss)?pass(T+'CSS loads nothing from the network (no remote fonts or images) in ANY stylesheet'):fail(T+'CSS references a remote or external resource')
  ;/:focus-visible/.test(css)?pass(T+'visible keyboard focus style exists'):fail(T+'no :focus-visible style')
  ;/min-height:44px/.test(css)?pass(T+'buttons meet the 44px touch target'):fail(T+'buttons below 44px')
- ;/const load=useCallback\(async\(\)=>\{[\s\S]*?\},\[\]\)/.exec(A)&&!/sound\./.test(/const load=useCallback\(async\(\)=>\{[\s\S]*?\},\[\]\)/.exec(A)[0])?pass(T+'the polling/load function never plays sound'):fail(T+'sound referenced inside load()')
+ ;/const load\s*=\s*useCallback\(async\s*\(\)\s*=>\s*\{[\s\S]*?\},\s*\[\]\)/.exec(A)&&!/sound\./.test(/const load\s*=\s*useCallback\(async\s*\(\)\s*=>\s*\{[\s\S]*?\},\s*\[\]\)/.exec(A)[0])?pass(T+'the polling/load function never plays sound'):fail(T+'sound referenced inside load()')
  ;!/sound\./.test(rd('src/poll.js')+rd('src/adminData.js')+rd('src/realtime.js'))?pass(T+'background polling/realtime/data helpers never play sound'):fail(T+'background data code can play sound')
  ;/sound\.play\('success',opts\.soundTheme\)/.test(AD)&&/sound\.play\('error'\)/.test(AD)?pass(T+'teacher action sounds are limited to explicit action feedback'):fail(T+'teacher action feedback sounds missing')
  ;!/new (webkit)?AudioContext/.test(S.replace(/AudioCtor/g,''))&&/ctx\?\?=new AudioCtor\(\)/.test(S)?pass(T+'audio context is created lazily inside play(), never at load'):fail(T+'audio context created eagerly')

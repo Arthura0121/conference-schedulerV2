@@ -12,7 +12,7 @@ test('theme catalog has exactly the supported safe ids and defaults unknown valu
 })
 
 test('theme migration is additive, admin-only and exposes theme through public_state',()=>{
- const s=rd('supabase/migrations/004_v300_themes.sql'),rt=rd('supabase/migrations/003_v240_realtime_bulk_roster.sql')
+ const s=rd('supabase/migrations/0041_v300_themes.sql'),rt=rd('supabase/migrations/003_v240_realtime_bulk_roster.sql')
  assert.match(s,/add column theme text not null default 'aurora'/)
  assert.match(s,/check\(theme in \('aurora','fall','halloween','winter'\)\)/)
  assert.match(s,/create function admin_set_theme\(p_theme text\)/)
@@ -370,5 +370,5 @@ test('layout wrappers remain unpainted and styling imports are not duplicated',(
  assert.match(css,/\.ad-command-hero>\.ad-command-body/)
  assert.match(css,/\.ad-fast-shell>\.ad-calendar-frame/)
  assert.doesNotMatch(lock,/import '\.\.\/styles\/themes\.css'/)
- assert.match(app,/import \{call, configured, ensureSession, sb\} from '\.\/sb'/)
+ assert.match(app,/import \{[^}]*\bensureSession\b[^}]*\} from '\.\/sb\.js'/)
 })

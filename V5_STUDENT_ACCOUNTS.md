@@ -1,27 +1,27 @@
-# v5.0.0 — Student accounts and conference history (development)
- 
-## Product decisions
-- Guest booking remains available; no sign-in wall. Existing anonymous sessions stay the same.
-- Google is optional and uses basic identity scopes only. Do not request Gmail, Drive or Calendar access.
-- Guest history is private and available on the original browser; permanent accounts can access their own history on other devices.
-- Preserve all existing bookings; a past appointment is not proof of attendance.
-- An account can have one active appointment (end_at > server time) and many previous appointments.
-- No name-based account merging. Link an anonymous identity when Google is unused; returning-account login is allowed only after confirming there is no guest reservation/history to lose. If both identities already have records, stop and provide a teacher-assisted resolution until a securely verified merge flow is ready.
-- Keep the existing 20-second hold, lockdown and 24-hour cancellation rules.
- 
-## Development status
-- AccountSheet.jsx is wired into App.jsx for both layouts. VITE_STUDENT_ACCOUNTS=true exposes My Conferences (requires the tested history SQL); VITE_STUDENT_GOOGLE=true additionally exposes Google actions. Both default off. Teacher authentication remains separate. Four mocked accountAuth tests passed under Node 22 using source files verified against the repository blob hashes. Full Vite build and browser tests remain unrun.
-- supabase/dev_only/v5_reservation_history_REVIEW.sql is a candidate for disposable database testing, NOT a production migration. Do not apply it to production as-is. It proposes restricting time changes/moves for elapsed booked slots to preserve history.
-- Production remains unchanged. The old test project is inaccessible (read-only connection check failed); there are no existing Supabase development branches. db_tests_v5_history.sql adds rollback-only sequential checks for an empty disposable database; these are not yet executed. No billable branch has been created.
- 
-## Remaining work and acceptance tests
-1. Run existing unit/database/browser tests on a disposable clone, then test: past-only user can book, upcoming and in-progress users cannot; two confirmations from one identity cannot both succeed; two identities competing for one slot cannot both succeed; cancellations only remove active booking; privacy withdrawal stays available; history RPC returns only the caller's records. Test teacher move/swap, booked time edits, deletion behavior, realtime and expiry across the end-time boundary. Check grants/RLS and advisors. Decide how to retain cancelled records separately if needed.
-2. Add student account controls to both layouts; leave guest mode as default. Integrate history RPC, loading/error states, and current-booking UI; hide Google controls behind a build-time opt-in until setup is verified. Ensure no OAuth action is launched while a hold/confirmation is in progress, and handle denied consent/provider failures without dropping the current session. Prevent student controls from signing out or linking a teacher session. Check sign-out behavior on shared devices, and ensure old student data clears before loading a new identity.
-3. Configure Google OAuth in Google Cloud and Supabase with only the necessary redirect URLs and scopes. Enable manual identity linking. Keep OAuth client secret in Supabase, not the repository. Start with approved test users; obtain teacher/school approval and verify the school's Google Workspace account actually permits the app. Do not use a hosted-domain hint as an access-control check. Decide whether to restrict to a school domain or permit other Google accounts with school approval.
-4. Test actual Google redirects, same-browser guest linking, cross-device returning login, existing-account link conflict, denied access, and data isolation. Ensure no existing booking can be orphaned; use teacher-assisted recovery with identity verification for conflicts/lost browser sessions.
-5. Add tests to the main unit test command, verify all themes/mobile/desktop/teacher screens, then create a reviewed migration and release. Do not publish this branch until tests and school configuration are complete.
- 
-Official references: https://supabase.com/docs/guides/auth/auth-anonymous/convert and https://supabase.com/docs/guides/auth/social-sign-in/auth-google.
+# Student accounts and conference history
 
-## Preview configuration
-Use a disposable database and an isolated preview origin. After the SQL passes tests, enable `VITE_STUDENT_ACCOUNTS=true` in the preview build. Keep `VITE_STUDENT_GOOGLE=false` until Google Cloud OAuth web-client credentials, Supabase Google provider, manual identity linking, exact callback/redirect allowlists and school test-user approval are configured. Set `VITE_STUDENT_GOOGLE=true` only for the approved preview. The existing-account path must still be tested for concurrent guest activity across tabs and accounts with conflicting records; no automatic merge is shipped. Cancelled bookings continue to be removed under the existing cancellation policy, and attendance is not inferred from elapsed time.
+Guest booking is available by default. The scheduler retains one active reservation per Supabase identity. An appointment remains active through its scheduled end, even after it starts. When it ends, it appears in **My conferences & account** and the student can book again. History records scheduled appointments without an attendance status. Cancelling releases an active appointment under the existing cancellation policy.
+
+## Guest and Google sessions
+
+- A guest can view their own current reservation and history on the original browser. Clearing site data, switching browser profiles, or using private browsing can interrupt guest access.
+- **Connect a Google account** upgrades the guest identity in place, so its Supabase user ID, reservations, and history stay together.
+- **Sign in to an existing Google account** is available from an empty guest profile. The app keeps that guest session in separate browser storage so a conference booked in another tab during sign-in stays available after signing out of Google.
+- If the Google account is already attached to a different scheduler profile and the current guest has records, keep using the guest profile and ask the teacher for help. Teacher staff credentials use a separate browser session.
+- Teacher Bookings shows active and past reservations. Name and assignment corrections remain available for past records. Moving, swapping, or cancelling requires a conference that has yet to start. A booked appointment's scheduled details are kept in history after it starts.
+
+## Google Cloud and Supabase setup
+
+Use a school-approved project and approved test accounts. Validate the full flow in TEST before enabling the Google button in production.
+
+1. In Google Auth Platform, configure the approved app branding, support contact, audience, and three basic identity scopes `openid`, `email`, and `profile`. Create an OAuth client of type **Web application**. Use separate OAuth clients for TEST and LIVE. Add the corresponding Supabase project’s exact `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI. See [Google OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server).
+2. In Supabase Authentication, enable anonymous sign-ins and manual identity linking. In the Google provider, enter the client ID and secret from Google Cloud. Keep the secret in the provider settings. See [Supabase Google sign-in](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) and [anonymous account conversion](https://supabase.com/docs/guides/auth/auth-anonymous).
+3. In Supabase Authentication URL Configuration, set the site URL and allow the exact application return URL, including the trailing slash. The current production return URL is [the English Conferences site](https://arthura0121.github.io/conference-schedulerV2/). Add `http://localhost:5173/` for local preview only. The Google redirect terminates at Supabase. Supabase completes the PKCE flow by returning the browser to the scheduler.
+4. Enable `VITE_STUDENT_GOOGLE=true` only on the approved preview build. Test connecting an existing guest booking, returning sign-in in a second browser profile, denied consent, an already-linked identity, local sign-out, guest recovery, and teacher-session separation. Check the allowed Workspace account directly.
+5. Once approved and verified, enable the production provider and set the `VITE_STUDENT_GOOGLE` GitHub Actions variable to `true` before deploying. Student history works with the Google provider disabled.
+
+## Upgrade and release
+
+- Start with the [setup guide](SETUP.md) and run `npm run test:db` and `npm run test:integration` against disposable local infrastructure. The SQL tests rehearse a populated pre-v5 upgrade and compare every field of existing reservations, slots, holds, and settings. The REST suite requires a local service role key and refuses remote hosts.
+- Compare production constraints, stored function interfaces, and migration history with the tested baseline. Phase in only [the v5 migration](supabase/migrations/20261216012915_v5_reservation_history.sql) on production once its prerequisites are confirmed. Preserve a database backup through the existing backup mechanism and verify it before proceeding. Legacy dashboard installations can have different migration IDs, so review the single migration before applying it rather than pushing the full directory to a linked database.
+- Apply the database migration before deploying the v5 frontend. Verify recorded counts and ownership without exporting student details, then confirm guest booking and private history from isolated sessions. Publish the GitHub release after the deployed version and approved Google flow are verified. The previous frontend can continue to use the existing RPC signatures during rollout. A database rollback that restores the old uniqueness constraint will fail once students have multiple bookings, so prefer a compatible application rollback and a forward database fix.

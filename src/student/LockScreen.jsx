@@ -11,7 +11,7 @@ import '../styles/lockscreen.css'
 
 const Arcade=lazy(()=>import('./Arcade.jsx'))
 
-export default function LockScreen({message,live,theme='aurora'}) {
+export default function LockScreen({message,live,theme='aurora',onAccount,children}) {
  const [arcade,setArcade]=useState(false)
  const launch=useRef(null)
  const closeArcade=()=>{
@@ -34,8 +34,10 @@ export default function LockScreen({message,live,theme='aurora'}) {
     <h1 id="cosmos-title">{message || "We'll be back soon!"}</h1>
     <p className="cosmos-info"> Reservations are temporarily paused. Your existing appointment is safe. This page updates automatically.</p>
     <ControlButton type="button" className="cosmos-arcade-launch" ref={launch} onClick={()=>setArcade(true)}><span aria-hidden="true">✧</span> Play {ARCADE_GAMES[theme].name}</ControlButton>
+    {onAccount && <div className="student-account-toolbar"><ControlButton type="button" className="btn" onClick={onAccount}>My conferences &amp; account</ControlButton></div>}
    </div>
   </section>
+  {children}
   {arcade && <Suspense fallback={<p className="vh" role="status">Loading arcade…</p>}><Arcade key={theme} theme={theme} onClose={closeArcade}/></Suspense>}
   <footer className="cosmos-footer"><span>{ARCADE_GAMES[theme].footer}</span><span className="cosmos-footer-links"><ControlLink href="#admin">Teacher portal ↗</ControlLink><VersionTag/></span></footer>
  </main>

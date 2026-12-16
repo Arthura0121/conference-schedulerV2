@@ -37,7 +37,7 @@ async function mockBackend(page,theme,{locked=false,manyPeriods=false,lockSchedu
  await page.route('**/auth/v1/**',route=>{
   const url=route.request().url(),method=route.request().method()
   if(url.includes('/token')&&method==='POST'){teacher=true;return json(route,session)}
-  if(url.includes('/signup')&&method==='POST')return json(route,session)
+  if(url.includes('/signup')&&method==='POST')return json(route,{...session,user:{...session.user,email:undefined,is_anonymous:true}})
   if(url.includes('/user'))return json(route,session.user)
   if(url.includes('/logout'))return json(route,{})
   return json(route,{})
@@ -50,8 +50,10 @@ async function mockBackend(page,theme,{locked=false,manyPeriods=false,lockSchedu
    list_slots:()=>manyPeriods?Array.from({length:9},(_,i)=>({...slot,id:'demo-period-'+(i+1),period:i+1})): [booked?{...slot,state:'booked',mine:true}:slot],my_booking:()=>booked?[booked]:[],list_roster:()=>[{slot_date:dateKey,start_at:start,room:'407',period:3,display_name:'Casey',name_hidden:false}],
    hold_slot:()=>new Date(now()+20000).toISOString(),
    confirm_booking:()=>{booked={slot_id:slot.id,start_at:start,end_at:end,slot_date:dateKey,period:3,room:'407',student_name:'Sample Student',assignment:'Sample Draft',roster_consent:false};return null},
-   release_my_hold:()=>null,
+   release_my_hold:()=>null, release_my_slot_hold:()=>null,
    cancel_my_booking:()=>{booked=null;return null},
+   cancel_my_reservation:()=>{booked=null;return null},
+   my_conference_history:()=>[{slot_id:'past-fixture',start_at:'2025-10-20T14:00:00Z',end_at:'2025-10-20T14:10:00Z',period:3,room:'407',assignment:'Previous draft'}],
    admin_check:()=>teacher,
    admin_settings:()=>({...settings(theme),...recurring,locked:access.manualActive,lock_active:access.active,
     manual_lock_until:access.manualActive?manualUntil:null,lock_from:access.expired?null:lockFrom,lock_until:access.expired?null:lockUntil,
@@ -276,6 +278,22 @@ for(const theme of themes){
 
 /* v4.1 mobile sweep: true narrow phones, common sizes, short landscape, and
    tablet breakpoints. Tests use the same safe in-memory fixture, never live data. */
+for (const theme of themes) {
+ test('private conference history follows '+theme+' world', async ({page}) => {
+  await mockBackend(page, theme)
+  await page.goto('/')
+  const trigger = page.getByRole('button', {name: 'My conferences & account'})
+  await trigger.click()
+  const dialog = page.getByRole('dialog', {name: 'My conferences and account'})
+  await expect(dialog.getByRole('heading', {name: 'Guest session'})).toBeVisible()
+  await expect(dialog.getByText('Previous draft')).toBeVisible()
+  await expect(dialog.getByRole('button', {name: 'Sign in to an existing Google account'})).toHaveCount(0)
+  await noOverflow(page)
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+ })
+}
+
 test('mobile student controls, horizontal period rail and live counter fit without clipping',async({page})=>{
  await mockBackend(page,'winter',{manyPeriods:true})
  for(const viewport of [{width:320,height:700},{width:375,height:812},{width:430,height:932},{width:768,height:900},{width:844,height:390}]){
@@ -842,7 +860,7 @@ test('teacher exports use the active theme and the schedule respects the visible
  await mockBackend(page,'studio-boardwalk')
  await page.emulateMedia({reducedMotion:'reduce'})
  const fixtureHeaders={'access-control-allow-origin':'*'}
- await page.route('**/rest/v1/rpc/admin_bookings',route=>route.fulfill({
+ await page.route('**/rest/v1/rpc/admin_bookings?*',route=>route.fulfill({
   headers:fixtureHeaders,json:[{...slot,slot_id:slot.id,student_name:'Sample Private Student',assignment:'Sample Private Assignment'}]
  }))
  await page.route('**/rest/v1/rpc/admin_slots',route=>route.fulfill({
@@ -889,4 +907,33 @@ test('teacher exports use the active theme and the schedule respects the visible
  await expect(printView.getByRole('button',{name:'Print / Save as PDF'})).toBeHidden()
  await expect(printView.locator('thead')).toHaveCSS('display','table-header-group')
  await printView.close()
+})
+
+
+test('teacher Bookings keeps historical appointments while separating active reservations', async ({page}) => {
+ await mockBackend(page, 'fall')
+ const past = {
+  ...slot, slot_id:'old-booking', slot_date:'2025-10-20',
+  start_at:'2025-10-20T14:00:00Z', end_at:'2025-10-20T14:10:00Z',
+  student_name:'Historical Fixture', assignment:'Past draft'
+ }
+ const inProgress = {
+  ...slot, slot_id:'in-progress', slot_date:new Date().toISOString().slice(0,10),
+  start_at:new Date(Date.now()-300000).toISOString(), end_at:new Date(Date.now()+300000).toISOString(),
+  student_name:'Current Fixture', assignment:'Current draft'
+ }
+ await page.route('**/rest/v1/rpc/admin_bookings?*', route => json(route, [past, inProgress]))
+ await page.goto('/#admin')
+ await page.getByRole('textbox', {name:'Email address'}).fill('teacher@example.com')
+ await page.getByLabel('Password', {exact:true}).fill('test-password')
+ await page.getByRole('button', {name:'Sign in to dashboard'}).click()
+ await page.getByRole('button', {name:'Bookings',exact:true}).first().click()
+ await expect(page.getByRole('button', {name:/Current Fixture.*In progress/})).toBeVisible()
+ await expect(page.getByRole('button', {name:/Historical Fixture/})).toHaveCount(0)
+ await page.getByRole('group', {name:'Booking filter'}).getByRole('button', {name:/^Past/}).click()
+ await page.getByRole('button', {name:/Historical Fixture/}).click()
+ await expect(page.getByRole('heading', {name:'Historical Fixture'})).toBeVisible()
+ await expect(page.getByText(/kept in conference history/)).toBeVisible()
+ await expect(page.getByRole('button', {name:/^Cancel booking/})).toHaveCount(0)
+ await expect(page.getByRole('button', {name:'Move',exact:true})).toHaveCount(0)
 })

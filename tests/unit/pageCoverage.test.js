@@ -11,7 +11,7 @@ test('theme stays consistent when changing between student, login and teacher pa
  assert.match(util,/localStorage\.setItem\(THEME_KEY, theme\)/)
  assert.match(app,/if \(!admin && st\?\.theme\) applySiteTheme\(st\.theme\)/)
  assert.match(admin,/applySiteTheme\(cfg\?\.theme \|\| publicTheme\)/)
- assert.match(admin,/call\('public_state'\)/)
+ assert.match(admin,/ensureSession\(\).*studentCall\('public_state'\)/)
  assert.match(admin,/useState\(rememberedTheme\)/)
  assert.match(admin,/<SignIn theme=\{publicTheme\}/)
  assert.match(admin,/<TeacherLoading theme=\{publicTheme\}/)

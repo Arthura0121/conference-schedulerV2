@@ -1,6 +1,6 @@
 import {ControlButton} from './components/ControlSurface.jsx'
 import {useEffect, useState, useCallback, useRef, lazy, Suspense} from 'react'
-import {call, configured, ensureSession, sb} from './sb'
+import {call, configured, ensureSession, sb, studentAccountsEnabled, studentContextKey} from './sb.js'
 import {STUDENT_POLL_MS} from './poll.js'
 import {startRealtime, nextCheckMs, TOPIC_PUBLIC} from './realtime.js'
 import {sound} from './sound.js'
@@ -20,7 +20,7 @@ import ListView from './student/ListView.jsx'
 import BookingFlow from './student/BookingFlow.jsx'
 import Success from './student/Success.jsx'
 import MyBooking from './student/MyBooking.jsx'
-import AccountSheet, {studentAccountsEnabled} from './student/AccountSheet.jsx'
+import AccountSheet from './student/AccountSheet.jsx'
 import './styles/student-account.css'
 import PeriodFilter from './student/PeriodFilter.jsx'
 import LockScreen from './student/LockScreen.jsx'
@@ -40,7 +40,7 @@ const ls = {get: k => {try {return localStorage.getItem(k)} catch {return null}}
 const ss = {get: k => {try {return sessionStorage.getItem(k)} catch {return null}}, set: (k, v) => {try {sessionStorage.setItem(k, v)} catch {}}, del: k => {try {sessionStorage.removeItem(k)} catch {}}}
 const TITLES = {cal: 'Reserve a conference', list: 'All times'}
 
-export default function App() {
+export default function App({oauthResult}) {
  const [admin, setAdmin] = useState(location.hash === '#admin'), [st, setSt] = useState(null), [slots, setSlots] = useState(null), [mine, setMine] = useState(null)
  const [view, setView] = useState(ls.get('view') === 'list' ? 'list' : 'cal'), [date, setDate] = useState(null), [month, setMonth] = useState(() => {const n = new Date(); return [n.getFullYear(), n.getMonth()]}), [dir, setDir] = useState(1), [periodFilter, setPeriodFilter] = useState(() => ss.get('student_period') || 'all')
  const [sel, setSel] = useState(null), [end, setEnd] = useState(0), [left, setLeft] = useState(0), [name, setName] = useState(() => ss.get('student_name') || ''), [asg, setAsg] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState(''), [raceLost, setRaceLost] = useState(null)
@@ -49,36 +49,69 @@ export default function App() {
  const warnedHold = useRef(null)
  const workspace = useRef(null)
  const toast = useToast(), confirm = useConfirm(), wide = useMedia('(min-width: 1000px)')
- const load=useCallback(async()=>{if(!configured)return;try{await ensureSession()
-  const[a,b,c]=await Promise.all([call('public_state'),call('list_slots'),call('my_booking')])
-  let r=null;if(a&&a.roster_on&&!a.locked){try{r=await call('list_roster')}catch{r=null}}   // names only exist in this response if the DATABASE allowed them
-  setSt(a);setSlots(b);setMine(c[0]||null);setRoster(r);setBad('')
-  lv.current?.nudge(nextCheckMs({slots:b.map(x=>({state:x.state})),nextChange:a&&a.next_change}))}catch{setBad('Could not reach the server. Check your connection; this page will retry.')}},[])
- useEffect(() => {const h = () => setAdmin(location.hash === '#admin'); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h)}, [])
- // Live updates: the database sends a tiny "something changed" signal and we refetch. Polling is only the fallback (15 s) and a slow safety check (60 s).
- // The teacher page has its own connection; don't run the student one behind it.
- useEffect(()=>{if(admin||!configured)return;const h=startRealtime({client:sb,topic:TOPIC_PUBLIC,refresh:load,prepare:ensureSession,onStatus:setLive,fallbackMs:STUDENT_POLL_MS,reconcileMs:60000});lv.current=h;return()=>{h.stop();lv.current=null}},[load,admin])
- // A different account must never inherit the previous student's rendered data.
- useEffect(()=>{
-  if(!studentAccountsEnabled||!configured||admin)return
-  let initialized=false, previous=null
-  const {data:{subscription}}=sb.auth.onAuthStateChange((event,session)=>{
-   const next=session?.user?.id||null
-   if(initialized && previous && previous!==next){
-    ss.del('student_name');ss.del('student_assignment')
-    location.replace(location.origin+location.pathname)
+ const loadId = useRef(0)
+ const load = useCallback(async () => {
+  if (!configured) return
+  const id = ++loadId.current
+  try {
+   await ensureSession()
+   const [a, b, c] = await Promise.all([call('public_state'), call('list_slots'), call('my_booking')])
+   let r = null
+   if (a?.roster_on && !a.locked) {
+    try { r = await call('list_roster') } catch {}
    }
-   previous=next;initialized=true
+   if (id !== loadId.current) return
+   const booking = c[0] || null
+   setSt(a); setSlots(b); setMine(booking); setRoster(r); setBad('')
+   const nextChange = [a?.next_change, booking?.end_at].filter(Boolean).sort((x,y) => Date.parse(x) - Date.parse(y))[0]
+   lv.current?.nudge(nextCheckMs({slots:b,nextChange}))
+  } catch {
+   if (id === loadId.current) setBad('Could not reach the server. Check your connection; this page will retry.')
+  }
+ }, [])
+ useEffect(() => {const h = () => setAdmin(location.hash === '#admin'); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h)}, [])
+ // The student and teacher sessions each synchronize with their own channel.
+ useEffect(() => {
+  if (admin || !configured) return
+  const h = startRealtime({client:sb,topic:TOPIC_PUBLIC,refresh:load,prepare:ensureSession,onStatus:setLive,fallbackMs:STUDENT_POLL_MS,reconcileMs:60000})
+  lv.current = h
+  return () => { h.stop(); lv.current = null; loadId.current++ }
+ }, [load, admin])
+ useEffect(() => {
+  if (!configured) return
+  let previous
+  let reloading = false
+  const reset = () => {
+   if (reloading) return
+   reloading = true
+   loadId.current++
+   ss.del('student_name'); ss.del('student_assignment')
+   setName(''); setAsg(''); setMine(null); setSel(null); setDone(null); setShowAccount(false)
+   location.reload()
+  }
+  const {data:{subscription}} = sb.auth.onAuthStateChange((_event, session) => {
+   const next = session?.user?.id
+   if (previous && previous !== next) reset()
+   previous = next
   })
-  return()=>subscription.unsubscribe()
- },[admin])
- useEffect(()=>{
-  if(!studentAccountsEnabled||admin)return
-  const hash=new URLSearchParams(location.hash.slice(1)),query=new URLSearchParams(location.search)
-  if(!hash.has('error')&&!query.has('error'))return
-  history.replaceState(null,'',location.pathname)
-  toast('Google sign-in did not finish. You can continue as a guest or ask your teacher for help.','info')
- },[admin,toast])
+  const switchContext = event => { if (event.key === studentContextKey && event.oldValue !== event.newValue) reset() }
+  addEventListener('storage', switchContext)
+  return () => {
+   subscription.unsubscribe()
+   removeEventListener('storage', switchContext)
+  }
+ }, [])
+ const reportedOAuth = useRef(false)
+ useEffect(() => {
+  if (!oauthResult || reportedOAuth.current) return
+  reportedOAuth.current = true
+  if (oauthResult === 'failed') {
+   toast('Google sign-in did not finish. If the account is already connected, ask your teacher for help.', 'info')
+  } else {
+   setShowAccount(true)
+   toast(oauthResult === 'linked' ? 'Google connected. Your conferences are available in your account.' : 'Signed in to your student account.', 'ok')
+  }
+ }, [oauthResult, toast])
  useEffect(() => {document.body.classList.toggle('has-nav', !wide && !admin); return () => document.body.classList.remove('has-nav')}, [wide, admin])
  useEffect(() => { if (!admin && st?.theme) applySiteTheme(st.theme) }, [st?.theme])
  useEffect(() => {ss.set('student_name', name)}, [name])
@@ -144,16 +177,21 @@ export default function App() {
   sound.prepare()
   try {
    await call('confirm_booking', {p_slot: sel.id, p_name: name, p_assignment: asg, p_show_name: consent})
-   setDone({d: dateLabel(ymd(sel.start_at, tz)), t: hm12(sel.start_at, tz), room: sel.room, p: sel.period, raw: sel}); sound.play('success'); setSel(null); setDate(null); setConsent(false)
+   setAsg(''); setDone({d: dateLabel(ymd(sel.start_at, tz)), t: hm12(sel.start_at, tz), room: sel.room, p: sel.period, raw: sel}); sound.play('success'); setSel(null); setDate(null); setConsent(false)
   } catch (e) {toast(friendly(e), 'bad'); sound.play('error'); setSel(null)}
   setBusy(false); load()
  }
- const drop = async () => {sound.play('close');setSel(null); setExpired(null); try {await call('release_my_hold')} catch {} load()}
+ const drop = async () => {
+  if (!sel || busy) return
+  sound.play('close'); setSel(null); setExpired(null)
+  try { await call('release_my_slot_hold', {p_slot: sel.id}) } catch {}
+  load()
+ }
  const cancel = async () => {
   const ok = await confirm({title: 'Cancel your conference?', body: `${dateLabel(ymd(mine.start_at, tz))} at ${hm12(mine.start_at, tz)} will be released for other students.`, confirm: 'Cancel conference', cancel: 'Keep it', danger: true})
   if (!ok) return
   sound.prepare()
-  try {await call('cancel_my_booking'); setDone(null); sound.play('cancel'); toast('Your conference was cancelled.', 'ok')} catch (e) {toast(friendly(e), 'bad'); sound.play('error')}
+  try {await call('cancel_my_reservation', {p_slot: mine.slot_id}); setDone(null); sound.play('cancel'); toast('Your conference was cancelled.', 'ok')} catch (e) {toast(friendly(e), 'bad'); sound.play('error')}
   load()
  }
  const changeConsent = async v => {try {await call('set_my_roster_consent', {p_show: v}); toast(v ? 'Your name may appear on the roster when your teacher turns it on.' : 'Your name will not appear on the roster.', 'ok')} catch (e) {toast(friendly(e), 'bad')} load()}
@@ -172,7 +210,11 @@ export default function App() {
   setMonth([yy, mm - 1]); setDate(d); pick(nextSlot)
  }
  if (!st) return <StatusScreen theme={rememberedTheme()} loading={!bad} title={bad ? 'Connection interrupted' : 'Getting conferences ready'} description={bad || 'Loading dates, times, and the current conference schedule…'}/>
- if (st.locked) return <LockScreen message={st.message} live={live} theme={safeTheme(st.theme)} />
+ const openAccount = () => setShowAccount(true)
+ const accountSheet = studentAccountsEnabled && showAccount && !sel && !busy &&
+   <AccountSheet tz={tz} bookingKey={mine?.slot_id} onClose={() => setShowAccount(false)} />
+ if (st.locked) return <LockScreen message={st.message} live={live} theme={safeTheme(st.theme)}
+   onAccount={studentAccountsEnabled && !sel && !busy ? openAccount : undefined}>{accountSheet}</LockScreen>
 
  const panelOpen = Boolean(done || sel || (view === 'cal' && date))
  const closePanel = () => {if (sel) drop(); setDate(null); setDone(null); setExpired(null)}
@@ -201,11 +243,11 @@ export default function App() {
     {slots && !dates.length && <Empty title={periodFilter === 'all' ? 'No conference times are posted yet' : `No Period ${periodFilter} times right now`}>{periodFilter === 'all' ? 'Check back soon.' : 'Try another period or choose All periods.'}</Empty>}</>
  return <div className={'app' + (wide ? ' wide' : '')} data-theme={safeTheme(st.theme)}><ThemeScene theme={safeTheme(st.theme)} />
   {wide ? <Rail view={view} setView={setV} hasBooking={Boolean(mine)} /> : <TopBar title={TITLES[view]} live={live} />}
-  <main className="work" ref={workspace}><header className="work-head"><div className="work-title"><div><span className="interface-eyebrow">STUDENT RESERVATIONS</span><h1>Reserve your writing conference</h1></div>{wide && <div className="work-title-status"><VisitorCounter /><LiveBadge status={live} /></div>}</div><p className="lede">Pick a time. Confirm within {HOLD_SECONDS} seconds.</p>{studentAccountsEnabled && <div className="student-account-toolbar"><Button icon="user" disabled={busy || Boolean(sel) || Boolean(done) || Boolean(!wide && date)} onClick={()=>setShowAccount(true)}>My conferences &amp; account</Button><span className="small">Guest booking is always available.</span></div>}</header>{notices}{main}<footer className="vfoot"><ControlButton type="button" className="student-changelog-link" onClick={() => setShowWhatsNew(true)} aria-label="Open what's new in English Conferences"><VersionTag /></ControlButton></footer></main>
+  <main className="work" ref={workspace}><header className="work-head"><div className="work-title"><div><span className="interface-eyebrow">STUDENT RESERVATIONS</span><h1>Reserve your writing conference</h1></div>{wide && <div className="work-title-status"><VisitorCounter /><LiveBadge status={live} /></div>}</div><p className="lede">Pick a time. Confirm within {HOLD_SECONDS} seconds.</p></header>{studentAccountsEnabled && <div className="student-account-toolbar"><Button icon="user" disabled={busy || Boolean(sel) || Boolean(done) || Boolean(!wide && panelOpen)} onClick={openAccount}>My conferences &amp; account</Button></div>}{notices}{main}<footer className="vfoot"><ControlButton type="button" className="student-changelog-link" onClick={() => setShowWhatsNew(true)} aria-label="Open what's new in English Conferences"><VersionTag /></ControlButton></footer></main>
   {wide && <aside className="panel" aria-label="Appointment details"><span className="interface-eyebrow panel-caption">APPOINTMENT DETAILS</span>{mine && <MyBooking mine={mine} tz={tz} onCancel={cancel} onConsent={changeConsent} rosterOn={Boolean(st.roster_on)} />}<div className="panel-inner" key={flowKey + (date || '')}>{panelBody}</div></aside>}
   {!wide && <BottomNav view={view} setView={setV} hasBooking={Boolean(mine)} />}
   {!wide && panelOpen && <Sheet label={done ? 'Booking confirmed' : sel ? 'Confirm reservation' : dateLabel(date)} onClose={closePanel}><div key={flowKey}>{panelBody}</div></Sheet>}
-  {studentAccountsEnabled && showAccount && !sel && !busy && <AccountSheet tz={tz} onClose={()=>setShowAccount(false)}/>}
+  {accountSheet}
   {showWhatsNew && <WhatsNew onClose={() => setShowWhatsNew(false)} />}
  </div>
 }

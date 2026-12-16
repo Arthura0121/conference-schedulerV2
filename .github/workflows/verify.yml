@@ -27,6 +27,17 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
 
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test upgrades, privacy, and concurrent reservations in disposable PostgreSQL
+        run: npm run test:db
+
   browser-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -38,12 +49,18 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Install Chromium for real layout tests
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium firefox webkit
       - name: Test all themed student and teacher routes on desktop and phone
         run: npx playwright test tests/e2e/theme-coverage.spec.js --project=desktop --project=phone --workers=2
         env:
           VITE_SUPABASE_URL: https://ui-tests.supabase.co
           VITE_SUPABASE_ANON_KEY: demo-browser-fixture-only
+      - name: Test student sessions, layouts, and simulated Google redirects on three browser engines
+        run: npx playwright test tests/e2e/student-account.spec.js --workers=2
+        env:
+          VITE_SUPABASE_URL: https://ui-tests.supabase.co
+          VITE_SUPABASE_ANON_KEY: demo-browser-fixture-only
+          VITE_STUDENT_GOOGLE: 'true'
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

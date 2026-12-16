@@ -1,6 +1,6 @@
 # English Conferences
 
-Students reserve writing conferences and teachers manage appointments, access, rosters, and site themes.
+Students book writing conferences as guests or connect a Google account where enabled. Teachers manage the schedule, reservations, rosters, and site themes.
 
 ## Local development
 
@@ -16,6 +16,7 @@ Open the URL Vite prints. Add `#admin` for the teacher sign-in.
 
 ## Verification and release notes
 
+- [Student accounts and v5 rollout](V5_STUDENT_ACCOUNTS.md) covers private conference history and Google configuration.
 - [Testing](TESTING.md) covers the mocked browser suite and separate database checks.
 - [Changelog](CHANGELOG.md) mirrors the latest release in **What’s New**. The displayed version comes from `package.json`.
 - [Roster privacy](PRIVACY.md), [live updates](REALTIME.md), and [viewer counts](VISITOR_COUNT.md) explain what the app shares.
