@@ -12,13 +12,13 @@ Guest booking is available by default. The scheduler retains one active reservat
 
 ## Google Cloud and Supabase setup
 
-Use a school-approved project and approved test accounts. Validate the full flow in TEST before enabling the Google button in production.
+Use a dedicated Google Cloud project in Testing status for the preview. A personal Google account on the test-user list can verify the full flow. Confirm any school-managed account requirements before inviting students to use the production provider.
 
 1. In Google Auth Platform, configure the approved app branding, support contact, audience, and three basic identity scopes `openid`, `email`, and `profile`. Create an OAuth client of type **Web application**. Use separate OAuth clients for TEST and LIVE. Add the corresponding Supabase project’s exact `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI. See [Google OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server).
 2. In Supabase Authentication, enable anonymous sign-ins and manual identity linking. In the Google provider, enter the client ID and secret from Google Cloud. Keep the secret in the provider settings. See [Supabase Google sign-in](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) and [anonymous account conversion](https://supabase.com/docs/guides/auth/auth-anonymous).
 3. In Supabase Authentication URL Configuration, set the site URL and allow the exact application return URL, including the trailing slash. The current production return URL is [the English Conferences site](https://arthura0121.github.io/conference-schedulerV2/). Add `http://localhost:5173/` for local preview only. The Google redirect terminates at Supabase. Supabase completes the PKCE flow by returning the browser to the scheduler.
-4. Enable `VITE_STUDENT_GOOGLE=true` only on the approved preview build. Test connecting an existing guest booking, returning sign-in in a second browser profile, denied consent, an already-linked identity, local sign-out, guest recovery, and teacher-session separation. Check the allowed Workspace account directly.
-5. Once approved and verified, enable the production provider and set the `VITE_STUDENT_GOOGLE` GitHub Actions variable to `true` before deploying. Student history works with the Google provider disabled.
+4. Enable `VITE_STUDENT_GOOGLE=true` only on the approved preview build. Test connecting an existing guest booking, returning sign-in in a second browser profile, denied consent, an already-linked identity, local sign-out, guest recovery, and teacher-session separation. Check the personal Google account in TEST. Verify any managed Workspace account directly before including it in a classroom rollout.
+5. Once the intended accounts are verified and the production rollout is approved, enable the production provider and set the `VITE_STUDENT_GOOGLE` GitHub Actions variable to `true` before deploying. Student history works with the Google provider disabled.
 
 ## Upgrade and release
 
