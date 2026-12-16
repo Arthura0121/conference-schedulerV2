@@ -17,7 +17,7 @@ function json(route,data,status=200){
 }
 const jwtPart=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
 const token=[jwtPart({alg:'HS256',typ:'JWT'}),jwtPart({iss:'ui-test',aud:'authenticated',role:'authenticated',exp:Math.floor(Date.now()/1000)+3600,sub:'00000000-0000-4000-8000-000000000001'}),'signature'].join('.')
-const session={access_token:token,token_type:'bearer',expires_in:3600,refresh_token:'test-refresh',user:{id:'00000000-0000-4000-8000-000000000001',aud:'authenticated',role:'authenticated',email:'teacher@example.com',created_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},identities:[]}}
+const session={access_token:token,token_type:'bearer',expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,refresh_token:'test-refresh',user:{id:'00000000-0000-4000-8000-000000000001',aud:'authenticated',role:'authenticated',email:'teacher@example.com',created_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},identities:[]}}
 
 async function mockBackend(page,theme,{locked=false,manyPeriods=false,lockSchedule=[],now=Date.now}={}){
  let teacher=false, booked=null, manual=false, manualUntil=null
@@ -212,21 +212,28 @@ for(const theme of themes){
   expect(variables.every(Boolean),'seasonal loading tokens must be resolved').toBeTruthy()
   await noOverflow(page)
 
-  // Restart with a delayed teacher authorization check to inspect teacher loading.
+  // A stored teacher session waits for server authorization. Hold that response
+  // until the loading screen has been inspected, independent of runner speed.
   await page.unroute('**/rest/v1/rpc/public_state')
-  await page.route('**/rest/v1/rpc/admin_check',async route=>{
-   await new Promise(resolve=>setTimeout(resolve,2000))
-   await json(route,false)
+  await page.addInitScript(value => localStorage.setItem('sb-ui-tests-auth-token-teacher', JSON.stringify(value)), session)
+  let finishAuthorization
+  const authorization = new Promise(resolve => { finishAuthorization = resolve })
+  await page.route('**/rest/v1/rpc/admin_check', async route => {
+   await authorization
+   await json(route, false)
   })
-  await page.goto('/#admin',{waitUntil:'domcontentloaded'})
-  const loginLoading=page.locator('.teacher-auth[data-theme="'+theme+'"] .teacher-auth-loading')
-  await expect(loginLoading).toBeVisible()
-  await expect(loginLoading.locator('.teacher-loading-emblem')).toBeVisible()
-  await expect(loginLoading.locator('.brand-wordmark svg')).toHaveCount(0)
-  await expect(loginLoading.locator('.brand-wordmark')).toContainText('English')
-  const box=await loginLoading.boundingBox()
-  expect(box.width).toBeLessThanOrEqual(page.viewportSize().width)
-  await noOverflow(page)
+  try {
+   await page.goto('/?teacher-loading#admin', {waitUntil:'domcontentloaded'})
+   const loginLoading=page.locator('.teacher-auth[data-theme="'+theme+'"] .teacher-auth-loading')
+   await expect(loginLoading).toBeVisible()
+   await expect(loginLoading.locator('.teacher-loading-emblem')).toBeVisible()
+   await expect(loginLoading.locator('.brand-wordmark svg')).toHaveCount(0)
+   await expect(loginLoading.locator('.brand-wordmark')).toContainText('English')
+   const box=await loginLoading.boundingBox()
+   expect(box.width).toBeLessThanOrEqual(page.viewportSize().width)
+   await noOverflow(page)
+  } finally { finishAuthorization() }
+  await expect(page.getByRole('heading',{name:'Welcome back.'})).toBeVisible()
  })
 }
 
@@ -839,6 +846,7 @@ test('short phones show calendar dates before scrolling and keep all month actio
  const nextOpen=actions.getByRole('button',{name:'Next open',exact:true})
  await expect(nextOpen).toBeInViewport()
  const days=calendar.locator('button.day[data-date]')
+ await expect(dock.getByRole('button',{name:'My conferences & account'})).toBeInViewport()
  await expect(days.nth(13)).toBeInViewport()
  const anchor=await nextOpen.boundingBox()
  for(const name of ['Today','Previous month','Next month']){

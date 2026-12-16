@@ -23,6 +23,9 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+@media (max-width: 999px) {
+  .app:not(.wide) > .bnav.has-student-account { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+}
 @media (max-width: 600px) {
   .student-account-toolbar > .btn { width: 100%; }
 }
