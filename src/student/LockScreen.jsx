@@ -39,6 +39,6 @@ export default function LockScreen({message,live,theme='aurora',onAccount,childr
   </section>
   {children}
   {arcade && <Suspense fallback={<p className="vh" role="status">Loading arcade…</p>}><Arcade key={theme} theme={theme} onClose={closeArcade}/></Suspense>}
-  <footer className="cosmos-footer"><span>{ARCADE_GAMES[theme].footer}</span><span className="cosmos-footer-links"><ControlLink href="#admin">Teacher portal ↗</ControlLink><VersionTag/></span></footer>
+  <footer className="cosmos-footer"><span>{ARCADE_GAMES[theme].footer}</span><span className="cosmos-footer-links"><ControlLink href="#admin">Teacher portal ↗</ControlLink><a href="privacy.html">Privacy</a><VersionTag/></span></footer>
  </main>
 }
