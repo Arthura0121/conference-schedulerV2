@@ -39,3 +39,6 @@
   .student-account > .banner { grid-column: 1 / -1; }
   .student-account .student-account-conferences { min-width: 0; }
 }
+
+.vfoot > a { color: var(--muted); margin-inline-start: .75rem; text-underline-offset: .15em; }
+.vfoot > a:hover { color: var(--text); }
