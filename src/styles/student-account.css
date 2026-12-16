@@ -1,0 +1,10 @@
+/* Use the active theme tokens instead of a new visual system. */
+.student-account-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:12px;min-width:0}
+.student-account-toolbar>.btn{max-width:100%;white-space:normal;text-align:left}
+.student-account{min-width:0}
+.student-account .card{min-width:0}
+.student-account h3{margin:0;min-width:0;overflow-wrap:anywhere}
+.student-account-item{display:grid;gap:6px}
+.student-account-item p,.student-account-assignment{margin:0;overflow-wrap:anywhere;word-break:break-word}
+.student-account .banner{overflow-wrap:anywhere}
+@media(max-width:600px){.student-account-toolbar{align-items:stretch;flex-direction:column}.student-account-toolbar>.btn{width:100%}.student-account .row{gap:6px}}
