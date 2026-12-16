@@ -1,24 +1,19 @@
 # Setup and deployment
 
-Use a separate Supabase test project for setup and verification. Review the database’s applied migrations before upgrading. The initial schema is for a new, empty project.
+## Local Supabase
 
-## Database and teacher access
+1. Start the Supabase CLI with Docker running. The checked-in local configuration enables anonymous sessions and manual identity linking. Run `supabase start` from the repository root. The CLI applies the migrations in order. The initial schema requires an empty project.
+2. Copy `.env.example` to `.env`. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the local API URL and publishable or legacy anon key shown by `supabase status`. Use a [browser-safe key](https://supabase.com/docs/guides/getting-started/api-keys).
+3. Run `npm ci` and `npm run dev`. To test a teacher login, create a confirmed email/password user in the same Supabase project. Set its email in a local copy of [`supabase/make_admin.sql`](supabase/make_admin.sql) and run that copy in the same project.
+4. If you need the original sample schedule, load [`supabase/seed.sql`](supabase/seed.sql) into a disposable project and verify it with [`seed_check.sql`](supabase/tests/seed_check.sql). The seed preserves paper sign-ups as unavailable slots.
+5. Run `npm run verify` for static checks, unit tests and a production build. Run `npm run test:db` for PostgreSQL migration, privacy and concurrency tests. For real local Supabase Auth and REST integration, run `npm run test:integration` with the local API URL, publishable key, and `LOCAL_SUPABASE_SERVICE_ROLE_KEY` in the shell environment. Never put elevated credentials in a `VITE_` variable.
 
-1. Enable [anonymous sign-ins](https://supabase.com/docs/guides/auth/auth-anonymous) for student sessions.
-2. Apply the pending files in [`supabase/migrations/`](supabase/migrations/) in order. For a new project, start with `001_schema.sql`, then `002_fix_unqualified_updates.sql` and `003_v240_realtime_bulk_roster.sql`. Apply both `004` files, then `005` through `007`, followed by `20261108033755_reservation_hold_20_seconds.sql`. The final migration sets the window for new holds to 20 seconds.
-3. Create a confirmed email/password account for the teacher. Set its email in a local copy of [`supabase/make_admin.sql`](supabase/make_admin.sql) and run that copy in the same project. Keep the checked-in placeholder.
-4. For a disposable test project, optionally load [`supabase/seed.sql`](supabase/seed.sql) and verify it with [`seed_check.sql`](supabase/tests/seed_check.sql). The seed preserves paper sign-ups as unavailable slots without importing student names.
+The 108 assertions in [the core database suite](supabase/tests/db_tests.sql) cover grants, holds, lockdowns, and teacher actions. For older installs, apply [`002_fix_unqualified_updates.sql`](supabase/migrations/002_fix_unqualified_updates.sql) only if the fix is missing. Use [`verify_functions.sql`](supabase/tests/verify_functions.sql) to check the repair. [The Realtime and roster verifier](supabase/tests/verify_v240_READONLY.sql) uses one read-only statement. For server-enforced read-only operation, follow the transaction instructions in that file.
 
-Use [`verify_functions.sql`](supabase/tests/verify_functions.sql) to check the functions repaired by migration 002 and [`verify_v240_READONLY.sql`](supabase/tests/verify_v240_READONLY.sql) to inspect the Realtime and roster installation. That verification file contains one read-only statement. For server-enforced read-only operation, follow its optional transaction instructions. The legacy [`db_tests.sql`](supabase/tests/db_tests.sql) suite has 108 assertions and is intended for an empty, disposable database at its documented schema version. See [Testing](TESTING.md) for test scopes.
+## Hosted deployment
 
-## Local configuration
+Use a separate Supabase test project or the isolated local stack for migrations and regression tests. For an existing hosted database, compare its schema and migration ledger before applying any upgrades. Some legacy dashboard installs used different version numbers. Apply only pending schema changes.
 
-Copy `.env.example` to `.env`. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the test project's URL and browser-safe key. Use a [publishable key or legacy anon key](https://supabase.com/docs/guides/getting-started/api-keys) for that variable. Keep database credentials and elevated keys out of the client and repository.
+Set the repository’s GitHub Actions variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the deployment project's URL and browser-safe key. Configure Pages to use GitHub Actions. The [deploy workflow](.github/workflows/deploy.yml) verifies and publishes pushes to `main`.
 
-Run the commands in [Local development](README.md#local-development). Use the teacher dashboard to create a disposable appointment and verify booking, cancellation, theme changes, and locking in a second browser. Confirm that reservation expiry follows the database’s 20-second window.
-
-## GitHub Pages
-
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the repository’s Actions variables for the deployment project. Configure Pages to use GitHub Actions. The [deploy workflow](.github/workflows/deploy.yml) checks, builds, and publishes pushes to `main`.
-
-Apply pending database migrations to the deployment project through its separate database release process before publishing a frontend that requires them.
+For the database-first v5 rollout, approved Google OAuth setup, migration verification, and publication order, see [Student accounts and conference history](V5_STUDENT_ACCOUNTS.md).

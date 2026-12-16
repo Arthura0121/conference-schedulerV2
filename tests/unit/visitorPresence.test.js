@@ -148,7 +148,7 @@ test('one presence subscription feeds the inline header counter', () => {
  const main = fs.readFileSync(new URL('../../src/main.jsx', import.meta.url), 'utf8')
  const widget = fs.readFileSync(new URL('../../src/components/VisitorCounter.jsx', import.meta.url), 'utf8')
  const css = fs.readFileSync(new URL('../../src/styles/visitor-count.css', import.meta.url), 'utf8')
- assert.match(main, /<VisitorPresenceProvider><App \/><\/VisitorPresenceProvider>/)
+ assert.match(main, /<VisitorPresenceProvider><App[^>]*\/><\/VisitorPresenceProvider>/)
  assert.match(widget, /startVisitorPresence/)
  assert.match(widget, /configured/)
  assert.match(css, /\.visitor-counter\{/)

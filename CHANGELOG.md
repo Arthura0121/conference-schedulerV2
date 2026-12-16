@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.0.0 — Student accounts and conference history (2026-12-15)
+
+- Keep one active reservation at a time and book again once the scheduled end time passes. Previous conferences remain in your private history.
+- My conferences works with a guest session in the original browser. Where enabled, connect Google to keep your existing reservations and access them on other devices.
+- The teacher Bookings panel distinguishes active and past conferences and protects appointments from schedule changes once they start.
+- Student account and history screens use the active theme on desktops, phones, tablets, and landscape screens.
+
 ## 4.11.0 — Animated Themes & Conference Tools (2026-11-08)
 
 Includes the changes from November 7–8.
@@ -31,7 +38,7 @@ Includes the changes from November 7–8.
 - Remaining launch verification: confirm the public Presence channel and count in two real browsers against a TEST Supabase instance, and check native devices. No real conference data was changed.
 
 ## 4.0.0 — Complete Conference Experience (2026-10-18)
-**Development branch: `aurora-after-dark`. Frontend-only major redesign; not deployed to `main`. No new SQL migration in this release.** Previously introduced SQL prerequisites, if missing, are `004_after_dark_15_second_hold.sql` and `004_v300_themes.sql`; neither should be rerun if already installed.
+**Development branch: `aurora-after-dark`. Frontend-only major redesign; not deployed to `main`. No new SQL migration in this release.** Previously introduced SQL prerequisites, if missing, are `0040_after_dark_15_second_hold.sql` and `0041_v300_themes.sql`; neither should be rerun if already installed.
 
 - Completed a broad visual refresh of student Calendar, Times, optional roster, booking flow, success view, locked page, teacher login/loading, Overview, Schedule, Bookings, Settings, Lockdown, shared dialogs, and error/initialization states.
 - Gave Aurora, Fall, Halloween, and Winter consistent full-site treatment, including matching seasonal decoration, controls, gradients, selected states, focus styles, and confirmation UI.
@@ -47,7 +54,7 @@ Includes the changes from November 7–8.
 - Student booking is optimized for release-time rushes: compact calendar, live opening count, one-tap **Next open**, stronger open-day emphasis, open-only lists by default, unavailable/taken times hidden behind an optional reveal, and a schedule-driven period filter that also controls Calendar, Times, Next open and race-recovery suggestions.
 - Student names can be remembered for the current browser session to speed up retries; assignment titles are never saved and always start blank. If a slot is taken during the click race, the losing student is immediately offered up to three current alternatives.
 - Teacher Overview now has **Rush Mode** with live open / held / booked totals and a net-booking delta.
-- Teacher Settings now has **teacher-managed full-site themes**: Aurora After Dark (default), Fall, Halloween and Winter. Aurora alone keeps the northern-lights/starfield identity. Fall is a separate harvest world with animated falling leaves, branches/acorns, sunset atmosphere and warm paper/leather controls; Halloween has its own moon, fog, bats, pumpkins, candy, graveyard/skeleton details and haunted controls; Winter has falling snow, festive lights, pines, gifts, snowbanks and frosted controls. Calendar cells, cards, navigation, buttons, forms, dialogs, student panels, teacher dashboards and Lockdown inherit the selected world. The selected appearance updates live through the existing settings Realtime signal. Migration `004_v300_themes.sql` is required; booking rules are unchanged. The locked-page Easter egg also changes identity with the theme (Starfall / Leaf Run / Candy Hunt / Snowfall), and seasonal success/confetti/focus/control accents are theme-specific.
+- Teacher Settings now has **teacher-managed full-site themes**: Aurora After Dark (default), Fall, Halloween and Winter. Aurora alone keeps the northern-lights/starfield identity. Fall is a separate harvest world with animated falling leaves, branches/acorns, sunset atmosphere and warm paper/leather controls; Halloween has its own moon, fog, bats, pumpkins, candy, graveyard/skeleton details and haunted controls; Winter has falling snow, festive lights, pines, gifts, snowbanks and frosted controls. Calendar cells, cards, navigation, buttons, forms, dialogs, student panels, teacher dashboards and Lockdown inherit the selected world. The selected appearance updates live through the existing settings Realtime signal. Migration `0041_v300_themes.sql` is required; booking rules are unchanged. The locked-page Easter egg also changes identity with the theme (Starfall / Leaf Run / Candy Hunt / Snowfall), and seasonal success/confetti/focus/control accents are theme-specific.
 - Teacher Schedule now has **Publish & open day**: drafts are published first, then the existing protected bulk-open function opens safe slots while paper-taken, booked, past, and other protected states remain untouched.
 - Phone portrait and landscape behavior was rebuilt, especially short landscape screens; sheets/dialogs, navigation, calendars, forms and teacher workspaces now have explicit rotation-aware rules.
 - New TEST-only `npm run test:stress` can race up to 200 separate student sessions for one disposable open test slot. It deliberately tests holds only and does not create a booking.

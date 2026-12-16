@@ -27,5 +27,5 @@ test('teacher status: hidden beats consent; no consent is private; public only w
 test('UI: consent checkbox is optional and unchecked by default; booking does not require it; dialogs, not alerts',()=>{
   const bf=fs.readFileSync(new URL('../../src/student/BookingFlow.jsx',import.meta.url),'utf8'),app=fs.readFileSync(new URL('../../src/App.jsx',import.meta.url),'utf8')
   assert.match(bf,/consent = false/);assert.doesNotMatch(bf,/consent.*required|required.*consent/);assert.match(app,/\[consent, setConsent\] = useState\(false\)/);assert.match(app,/p_show_name: consent/)
-  assert.match(app,/call\('list_roster'\)/);assert.match(app,/a\.roster_on/)
+  assert.match(app,/call\('list_roster'\)/);assert.match(app,/a\??\.roster_on/)
   const set=fs.readFileSync(new URL('../../src/teacher/SettingsView.jsx',import.meta.url),'utf8');assert.match(set,/school.s approval/i);assert.match(set,/useConfirm/)})

@@ -19,6 +19,7 @@ export default function SlotEditor({s, tz, nowMs, run, onClose, onDeleted}) {
   const dirty = JSON.stringify(f) !== sig, set = k => e => setF({...f, [k]: e.target.value})
   const c = classify(s, nowMs), after = previewAfter(s, f, tz), pc = classify(after, nowMs)
   const formError = validateNewSlot(f)
+  const bookedStarted = s.booked && Date.parse(s.start_at) <= nowMs
   const timeBad = formError.includes('time') ? formError : '', roomBad = formError.includes('room') ? formError : ''
   const save = async () => {
     if (formError) return
@@ -38,7 +39,8 @@ export default function SlotEditor({s, tz, nowMs, run, onClose, onDeleted}) {
     <div className={'callout ' + (c.past ? 'warn' : c.kind === 'open' ? 'ok' : '')} role="note"><Icon name={c.past ? 'clock' : 'info'} /><div><p>{explain(s, nowMs)}</p>
       {s.reason && !s.available && <p className="small">Reason on record: <b>{s.reason}</b></p>}
       {s.booked && <p className="small">Booked by <b>{s.student_name}</b>{s.assignment ? ` · ${s.assignment}` : ''}</p>}</div></div>
-    <fieldset className="grp"><legend>Date, time and room</legend>
+    <fieldset className="grp" disabled={bookedStarted}><legend>Date, time and room</legend>
+      {bookedStarted && <p className="small">The scheduled details are kept in conference history after the start time.</p>}
       <div className="grid2"><Field label="Date"><input type="date" value={f.date} onChange={set('date')} /></Field>
         <Field label="Period"><SelectControl value={f.period} onChange={set('period')}>{[...Array(9)].map((_, i) => <option key={i} value={i + 1}>Period {i + 1}</option>)}</SelectControl></Field>
         <Field label="Start"><input type="time" value={f.start} onChange={set('start')} /></Field>
@@ -50,7 +52,7 @@ export default function SlotEditor({s, tz, nowMs, run, onClose, onDeleted}) {
       {formError && <p className="small warn" role="alert">{formError}</p>}
       <div className="row savebar"><Button variant="primary" onClick={save} disabled={!dirty || Boolean(formError)}>Save changes</Button><Button disabled={!dirty} onClick={() => setF(server)}>Cancel</Button></div></fieldset>
     <fieldset className="grp"><legend>Availability</legend>
-      {s.booked ? <p className="small">This time is booked online. Cancel that booking in Bookings before closing or deleting the slot.</p>
+      {s.booked ? <p className="small">{bookedStarted ? "This booked slot is kept on the schedule as a record." : "This time is booked online. Cancel that booking in Bookings before closing or deleting the slot."}</p>
         : !s.available ? <><p className="small">Students see this as <b>Unavailable</b>. It stays closed until you open it on purpose.</p>
           <Button icon="unlock" onClick={open} disabled={c.past}>Open for booking…</Button>
           {c.past && <p className="small warn">This time has passed, so it cannot be opened for booking. Move it to a future date first (above), then open it.</p>}</>

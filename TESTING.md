@@ -1,5 +1,13 @@
 # Testing
 
+## v5 verification
+
+- `npm run verify` runs static checks, all unit tests, and the production build.
+- `npm run test:db` starts a disposable PostgreSQL 17 container, rehearses the migration with pre-existing records, and tests privacy, cancellation, teacher actions, and concurrent reservations.
+- `npm run test:integration` verifies persistent guest Auth, the real Supabase REST APIs, and reservation expiry on a local stack. See [Setup](SETUP.md).
+- The Playwright theme suite uses synthetic student data. The student account suite checks private history, lockdown access, PKCE redirects, and session recovery on Chromium, Firefox, and WebKit. Set `VITE_STUDENT_GOOGLE=true` for the intercepted OAuth browser fixture. The fixture intercepts OAuth locally. Real Google and Workspace testing is covered in the [v5 rollout guide](V5_STUDENT_ACCOUNTS.md).
+
+
 ## Current checks
 
 - `npm run verify` runs static checks, unit tests, a production build, and a bundle scan.

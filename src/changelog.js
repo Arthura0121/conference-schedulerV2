@@ -1,5 +1,10 @@
 // Local release notes shown in "What's New". Newest first. The first entry MUST match package.json (tests enforce it). Keep to what is really in the release.
 export const CHANGELOG = [
+  {version: '5.0.0', date: '2026-12-15', title: 'Student accounts and conference history', items: [
+    'Keep one active reservation at a time and book again once the scheduled end time passes. Previous conferences remain in your private history.',
+    'My conferences works with a guest session in the original browser. Where enabled, connect Google to keep your existing reservations and access them on other devices.',
+    'The teacher Bookings panel distinguishes active and past conferences and protects appointments from schedule changes once they start.',
+    'Student account and history screens use the active theme on desktops, phones, tablets, and landscape screens.']},
   {version: '4.11.0', date: '2026-11-08', title: 'Animated Themes & Conference Tools', items: [
     'Fifteen illustrated themes cover the entire site, including Thanksgiving, holidays, seasons, and school themes. Each has distinct scenery, materials, and animation.',
     'Buttons, tabs, and calendar dates respond directly to mouse, touch, and keyboard. Theme-specific sounds follow navigation, booking, and arcade play, with a saved mute setting and reduced-motion support.',

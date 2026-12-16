@@ -102,7 +102,14 @@ begin
   (lg,base::date,7,base+interval '5 hours',base+interval '310 min','V3',true,null,false);
  -- legacy-style rows written WITHOUT the new columns: they must come out private; a past and a draft booking must never reach the roster
  insert into bookings(slot_id,student,name,assignment) values(lg,S5,'Legacy Five','Essay L');
- insert into bookings(slot_id,student,name,assignment,show_name) values(dr,S6,'Student Six','Essay D',true),(pst,S7,'Student Seven','Essay P',true);
+ insert into bookings(slot_id,student,name,assignment,show_name) values(dr,S6,'Student Six','Essay D',true);
+ if to_regprocedure('public.v5_booking_activity_guard()') is not null then
+  alter table bookings disable trigger v5_booking_activity_guard;
+  insert into bookings(slot_id,student,name,assignment,show_name,reservation_active) values(pst,S7,'Student Seven','Essay P',true,false);
+  alter table bookings enable trigger v5_booking_activity_guard;
+ else
+  insert into bookings(slot_id,student,name,assignment,show_name) values(pst,S7,'Student Seven','Essay P',true);
+ end if;
  insert into admin_events(admin_id,action,detail) values(A,'cancel',f1::text);   -- legacy event: no meta
 
  -- ---------- 1. structure and permissions (catalog) ----------

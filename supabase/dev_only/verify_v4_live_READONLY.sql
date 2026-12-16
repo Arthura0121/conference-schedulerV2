@@ -21,7 +21,7 @@ with checks as (
    exists(select 1 from information_schema.columns
      where table_schema='public' and table_name='settings' and column_name='theme')
    and to_regprocedure('public.admin_set_theme(text)') is not null,
-   'Requires 004_v300_themes.sql; do not rerun if already installed.'
+   'Requires 0041_v300_themes.sql; do not rerun if already installed.'
  union all
  select '20-second hold enforcement',
    case when to_regprocedure('public.hold_slot(uuid)') is not null
