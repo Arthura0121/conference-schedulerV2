@@ -21,7 +21,33 @@ const mkChannel = (topic, opts) => {const c = {topic, opts, handlers: [], on(t, 
 window.__rt.status = st => window.__rt.channels.filter(c => !c.dead).forEach(c => c.cb && c.cb(st))
 window.__rt.signal = (kind = 'slots') => window.__rt.channels.filter(c => !c.dead).forEach(c => c.handlers.forEach(([, , h]) => h({payload: {v: 1, kind}})))
 export const ensureSession = async () => {}
-export const sb = {realtime: {setAuth: async () => {}}, channel: mkChannel, removeChannel: c => {c.dead = true; window.__rt.removed++}, auth: {getSession: async () => ({data: {session: {}}}), signInAnonymously: async () => ({error: null}), signInWithPassword: async () => {admin = true; return {error: null}}, signOut: async () => {admin = false}}}
+export const studentAccountsEnabled = false
+export const googleAccountsEnabled = false
+export const studentContextKey = 'test-student-context'
+export const initializeStudentAuth = async () => null
+export const signOutStudent = async () => {}
+export const startStudentOAuth = async () => {}
+export const sb = {
+  realtime: {setAuth: async () => {}},
+  channel: mkChannel,
+  removeChannel: c => {c.dead = true; window.__rt.removed++},
+  auth: {
+    getSession: async () => ({data: {session: {}}}),
+    onAuthStateChange: () => ({data: {subscription: {unsubscribe() {}}}}),
+    signInAnonymously: async () => ({error: null}),
+    signInWithPassword: async () => {admin = true; return {error: null}},
+    signOut: async () => {admin = false}
+  },
+  rpc(name) {
+    const request = {
+      order: () => request,
+      range: async (from, to) => ({data: (await call(name)).slice(from, to + 1), error: null})
+    }
+    return request
+  }
+}
+export const getTeacherClient = () => sb
+export const callWith = (_client, fn, args) => call(fn, args)
 const need = () => {if (!admin) throw Object.assign(new Error('forbidden'), {code: 'P0001'})}
 const log = (a, d = '') => db.events.unshift({happened_at: new Date(nowMs()).toISOString(), action: a, detail: d})
 export const call = async (fn, a = {}) => {
@@ -31,15 +57,17 @@ export const call = async (fn, a = {}) => {
     case 'list_slots': return db.slots.filter(s => !s.draft && !isPast(s)).map(s => ({id: s.id, slot_date: s.slot_date, period: s.period, start_at: s.start_at, end_at: s.end_at, room: s.room, state: !s.available ? 'unavailable' : bookedOf(s.id) ? 'booked' : 'open', mine: !!(db.mine && db.mine.slot_id === s.id)}))
     case 'my_booking': return db.mine ? [db.mine] : []
     case 'hold_slot': {const s = db.slots.find(x => x.id === a.p_slot); if (!s || !s.available || s.draft) throw new Error('unavailable'); if (isPast(s)) throw new Error('past'); return new Date(nowMs() + 20000).toISOString()}
-    case 'confirm_booking': {const s = db.slots.find(x => x.id === a.p_slot); db.books.push({slot_id: s.id, student_name: a.p_name, assignment: a.p_assignment}); db.mine = {slot_id: s.id, start_at: s.start_at, room: s.room, period: s.period, student_name: a.p_name, assignment: a.p_assignment}; return null}
-    case 'cancel_my_booking': db.books = db.books.filter(b => !db.mine || b.slot_id !== db.mine.slot_id); db.mine = null; return null
-    case 'release_my_hold': return null
+    case 'confirm_booking': {const s = db.slots.find(x => x.id === a.p_slot); db.books.push({slot_id: s.id, student_name: a.p_name, assignment: a.p_assignment}); db.mine = {slot_id: s.id, start_at: s.start_at, end_at: s.end_at, room: s.room, period: s.period, student_name: a.p_name, assignment: a.p_assignment}; return null}
+    case 'cancel_my_booking':
+    case 'cancel_my_reservation': db.books = db.books.filter(b => !db.mine || b.slot_id !== db.mine.slot_id); db.mine = null; return null
+    case 'release_my_hold':
+    case 'release_my_slot_hold': return null
     case 'admin_check': return admin
     case 'admin_stats': {need(); const up = db.slots.filter(s => !isPast(s)), free = s => s.available && !s.draft && !bookedOf(s.id)
       return {total: db.slots.length, booked: db.books.length, held: 0, unavailable: db.slots.filter(s => !s.available && !bookedOf(s.id)).length, open: db.slots.filter(free).length, upcoming_booked: up.filter(s => bookedOf(s.id)).length, upcoming_open: up.filter(free).length, drafts: db.slots.filter(s => s.draft).length, bookings_7d: db.books.length}}
     case 'admin_events': need(); return db.events.slice(0, 15)
     case 'admin_activity': need(); return db.events.slice(0, 30).map((e, i) => ({id: 100 - i, meta: e.meta || null, slot_a: null, slot_b: null, ...e}))
-    case 'list_roster': return !db.cfg.public_roster ? [] : db.books.filter(b => !b.hidden).map(b => {const s = db.slots.find(x => x.id === b.slot_id); return {slot_date: s.slot_date, period: s.period, start_at: s.start_at, room: s.room, display_name: b.consent && !b.hidden ? b.student_name : null, name_hidden: !(b.consent && !b.hidden)}})
+    case 'list_roster': return !db.cfg.public_roster ? [] : db.books.filter(b => !b.hidden).map(b => {const s = db.slots.find(x => x.id === b.slot_id); return {slot_date: s.slot_date, period: s.period, start_at: s.start_at, end_at: s.end_at, room: s.room, display_name: b.consent && !b.hidden ? b.student_name : null, name_hidden: !(b.consent && !b.hidden)}})
     case 'set_my_roster_consent': {const b = db.mine && bookedOf(db.mine.slot_id); b.consent = a.p_show; db.mine.roster_consent = a.p_show; return null}
     case 'admin_set_roster_public': need(); db.cfg.public_roster = a.p_on; log('roster_public', String(a.p_on)); return null
     case 'admin_set_name_hidden': {need(); let c = 0, nc = 0; for (const b of db.books) if (a.p_slots.includes(b.slot_id)) {if (!!b.hidden !== a.p_hidden) c++; b.hidden = a.p_hidden; if (!a.p_hidden && !b.consent) nc++} log('roster_hide', a.p_hidden + ' ' + c); return {changed: c, no_consent: nc}}
@@ -51,7 +79,7 @@ export const call = async (fn, a = {}) => {
       return {...r, dry_run: false, changed: ok.length, holds_released: 0}}
     case 'admin_settings': need(); return {...db.cfg}
     case 'admin_slots': need(); return db.slots.filter(s => s.slot_date >= a.p_from && s.slot_date <= a.p_to).sort((x, y) => x.start_at.localeCompare(y.start_at)).map(s => ({...s, held: false, booked: !!bookedOf(s.id), student_name: bookedOf(s.id)?.student_name ?? null, assignment: bookedOf(s.id)?.assignment ?? null}))
-    case 'admin_bookings': need(); return db.books.map(b => {const s = db.slots.find(x => x.id === b.slot_id); return {...b, start_at: s.start_at, room: s.room, period: s.period, slot_date: s.slot_date, dup: false, created_at: '2026-10-13T12:00:00Z'}})
+    case 'admin_bookings': need(); return db.books.map(b => {const s = db.slots.find(x => x.id === b.slot_id); return {...b, start_at: s.start_at, end_at: s.end_at, room: s.room, period: s.period, slot_date: s.slot_date, dup: false, created_at: '2026-10-13T12:00:00Z'}})
     case 'admin_upsert_slot': {need(); const st = at(a.p_date, a.p_start), en = at(a.p_date, a.p_end); if (en <= st) throw new Error('invalid_time')
       if (db.slots.some(x => x.room === a.p_room.trim() && x.id !== a.p_id && x.start_at < en && st < x.end_at)) throw new Error('conflict')
       if (a.p_id == null) db.slots.push({id: 'n' + (++n), slot_date: a.p_date, period: a.p_period, start_at: st, end_at: en, room: a.p_room.trim(), available: true, draft: false, reason: null})

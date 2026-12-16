@@ -30,9 +30,12 @@ async function snapshot() {
 
 function ConferenceItem({item, tz, past}) {
   const started = Date.parse(item.start_at) <= Date.now()
+  const date = past
+    ? new Intl.DateTimeFormat('en-US', {timeZone:tz, year:'numeric', month:'long', day:'numeric'}).format(new Date(item.start_at))
+    : dateLabel(ymd(item.start_at, tz))
   return <article className="card student-account-item">
     <div className="student-account-item-heading">
-      <strong>{dateLabel(ymd(item.start_at, tz))}</strong>
+      <strong>{date}</strong>
       <span className="pill">{past ? 'Past' : started ? 'In progress' : 'Reserved'}</span>
     </div>
     <p>{hm12(item.start_at, tz)} · Period {item.period} · Room {item.room}</p>
@@ -117,7 +120,7 @@ export default function AccountSheet({tz, onClose, bookingKey}) {
           <a href="#admin" onClick={onClose}>Open teacher portal</a>
           <Button disabled={working} onClick={signOut}>Switch to guest booking</Button>
         </section> : <>
-          <section className="card stack" aria-label="Account">
+          <section className="card stack student-account-profile" aria-label="Account">
             <h3>{guest ? 'Guest session' : 'Student account'}</h3>
             {guest ? <p>Your guest conferences are saved to this browser. Keep its site data to retain access.</p>
               : <p className="student-account-assignment">{state.session.user.email || 'Signed in'} · Your history is available on other devices.</p>}
@@ -129,17 +132,19 @@ export default function AccountSheet({tz, onClose, bookingKey}) {
             </>}
             {!guest && <Button disabled={working} onClick={signOut}>Sign out on this device</Button>}
           </section>
-          <section className="stack" aria-label="Current reservation">
-            <h3>Current reservation</h3>
-            {state.active.length ? state.active.map(item => <ConferenceItem key={item.slot_id} item={item} tz={tz} />)
-              : <p className="small">You have no active reservation.</p>}
-          </section>
-          <section className="stack" aria-label="Past conferences">
-            <h3>Past conferences</h3>
-            {state.past.length ? state.past.map(item => <ConferenceItem key={item.slot_id} item={item} tz={tz} past />)
-              : <p className="small">No past conferences yet.</p>}
-            {state.hasMore && <Button disabled={working} onClick={more}>Load more conferences</Button>}
-          </section>
+          <div className="stack student-account-conferences">
+            <section className="stack" aria-label="Current reservation">
+              <h3>Current reservation</h3>
+              {state.active.length ? state.active.map(item => <ConferenceItem key={item.slot_id} item={item} tz={tz} />)
+                : <p className="small">You have no active reservation.</p>}
+            </section>
+            <section className="stack" aria-label="Past conferences">
+              <h3>Past conferences</h3>
+              {state.past.length ? state.past.map(item => <ConferenceItem key={item.slot_id} item={item} tz={tz} past />)
+                : <p className="small">No past conferences yet.</p>}
+              {state.hasMore && <Button disabled={working} onClick={more}>Load more conferences</Button>}
+            </section>
+          </div>
         </>}
     </div>
   </Sheet>

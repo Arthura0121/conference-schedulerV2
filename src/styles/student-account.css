@@ -26,3 +26,13 @@
 @media (max-width: 600px) {
   .student-account-toolbar > .btn { width: 100%; }
 }
+
+@media (orientation: landscape) and (min-width: 650px) and (max-height: 520px) {
+  .student-account:has(.student-account-profile) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .student-account > .banner { grid-column: 1 / -1; }
+  .student-account .student-account-conferences { min-width: 0; }
+}
