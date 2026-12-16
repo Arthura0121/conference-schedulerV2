@@ -20,6 +20,8 @@ import ListView from './student/ListView.jsx'
 import BookingFlow from './student/BookingFlow.jsx'
 import Success from './student/Success.jsx'
 import MyBooking from './student/MyBooking.jsx'
+import AccountSheet, {studentAccountsEnabled} from './student/AccountSheet.jsx'
+import './styles/student-account.css'
 import PeriodFilter from './student/PeriodFilter.jsx'
 import LockScreen from './student/LockScreen.jsx'
 import {Rail, TopBar, BottomNav} from './student/Shell.jsx'
@@ -43,6 +45,7 @@ export default function App() {
  const [view, setView] = useState(ls.get('view') === 'list' ? 'list' : 'cal'), [date, setDate] = useState(null), [month, setMonth] = useState(() => {const n = new Date(); return [n.getFullYear(), n.getMonth()]}), [dir, setDir] = useState(1), [periodFilter, setPeriodFilter] = useState(() => ss.get('student_period') || 'all')
  const [sel, setSel] = useState(null), [end, setEnd] = useState(0), [left, setLeft] = useState(0), [name, setName] = useState(() => ss.get('student_name') || ''), [asg, setAsg] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState(''), [raceLost, setRaceLost] = useState(null)
  const [done, setDone] = useState(null), [expired, setExpired] = useState(null), [roster, setRoster] = useState(null), [consent, setConsent] = useState(false), [live, setLive] = useState('connecting'), [showWhatsNew, setShowWhatsNew] = useState(false), lv = useRef(null)
+ const [showAccount,setShowAccount] = useState(false)
  const warnedHold = useRef(null)
  const workspace = useRef(null)
  const toast = useToast(), confirm = useConfirm(), wide = useMedia('(min-width: 1000px)')
@@ -55,6 +58,27 @@ export default function App() {
  // Live updates: the database sends a tiny "something changed" signal and we refetch. Polling is only the fallback (15 s) and a slow safety check (60 s).
  // The teacher page has its own connection; don't run the student one behind it.
  useEffect(()=>{if(admin||!configured)return;const h=startRealtime({client:sb,topic:TOPIC_PUBLIC,refresh:load,prepare:ensureSession,onStatus:setLive,fallbackMs:STUDENT_POLL_MS,reconcileMs:60000});lv.current=h;return()=>{h.stop();lv.current=null}},[load,admin])
+ // A different account must never inherit the previous student's rendered data.
+ useEffect(()=>{
+  if(!studentAccountsEnabled||!configured||admin)return
+  let initialized=false, previous=null
+  const {data:{subscription}}=sb.auth.onAuthStateChange((event,session)=>{
+   const next=session?.user?.id||null
+   if(initialized && previous && previous!==next){
+    ss.del('student_name');ss.del('student_assignment')
+    location.replace(location.origin+location.pathname)
+   }
+   previous=next;initialized=true
+  })
+  return()=>subscription.unsubscribe()
+ },[admin])
+ useEffect(()=>{
+  if(!studentAccountsEnabled||admin)return
+  const hash=new URLSearchParams(location.hash.slice(1)),query=new URLSearchParams(location.search)
+  if(!hash.has('error')&&!query.has('error'))return
+  history.replaceState(null,'',location.pathname)
+  toast('Google sign-in did not finish. You can continue as a guest or ask your teacher for help.','info')
+ },[admin,toast])
  useEffect(() => {document.body.classList.toggle('has-nav', !wide && !admin); return () => document.body.classList.remove('has-nav')}, [wide, admin])
  useEffect(() => { if (!admin && st?.theme) applySiteTheme(st.theme) }, [st?.theme])
  useEffect(() => {ss.set('student_name', name)}, [name])
@@ -98,7 +122,7 @@ export default function App() {
  const periodSlots = periodFilter === 'all' ? (slots || []) : (slots || []).filter(s => String(s.period) === periodFilter)
  const groups = groupSlots(periodSlots, tz), dates = Object.keys(groups), today = schoolToday(tz)
  const pick = async s => {
-  if (busy) return; setBusy(true); setExpired(null); setRaceLost(null)
+  if (busy || showAccount) return; setBusy(true); setExpired(null); setRaceLost(null)
   sound.prepare()
   try {const expiry = Date.parse(await call('hold_slot', {p_slot: s.id})); setSel(s); sound.play('open'); setEnd(expiry); setLeft(secondsLeft(expiry, Date.now()))}
   catch (e) {
@@ -177,10 +201,11 @@ export default function App() {
     {slots && !dates.length && <Empty title={periodFilter === 'all' ? 'No conference times are posted yet' : `No Period ${periodFilter} times right now`}>{periodFilter === 'all' ? 'Check back soon.' : 'Try another period or choose All periods.'}</Empty>}</>
  return <div className={'app' + (wide ? ' wide' : '')} data-theme={safeTheme(st.theme)}><ThemeScene theme={safeTheme(st.theme)} />
   {wide ? <Rail view={view} setView={setV} hasBooking={Boolean(mine)} /> : <TopBar title={TITLES[view]} live={live} />}
-  <main className="work" ref={workspace}><header className="work-head"><div className="work-title"><div><span className="interface-eyebrow">STUDENT RESERVATIONS</span><h1>Reserve your writing conference</h1></div>{wide && <div className="work-title-status"><VisitorCounter /><LiveBadge status={live} /></div>}</div><p className="lede">Pick a time. Confirm within {HOLD_SECONDS} seconds.</p></header>{notices}{main}<footer className="vfoot"><ControlButton type="button" className="student-changelog-link" onClick={() => setShowWhatsNew(true)} aria-label="Open what's new in English Conferences"><VersionTag /></ControlButton></footer></main>
+  <main className="work" ref={workspace}><header className="work-head"><div className="work-title"><div><span className="interface-eyebrow">STUDENT RESERVATIONS</span><h1>Reserve your writing conference</h1></div>{wide && <div className="work-title-status"><VisitorCounter /><LiveBadge status={live} /></div>}</div><p className="lede">Pick a time. Confirm within {HOLD_SECONDS} seconds.</p>{studentAccountsEnabled && <div className="student-account-toolbar"><Button icon="user" disabled={busy || Boolean(sel) || Boolean(done) || Boolean(!wide && date)} onClick={()=>setShowAccount(true)}>My conferences &amp; account</Button><span className="small">Guest booking is always available.</span></div>}</header>{notices}{main}<footer className="vfoot"><ControlButton type="button" className="student-changelog-link" onClick={() => setShowWhatsNew(true)} aria-label="Open what's new in English Conferences"><VersionTag /></ControlButton></footer></main>
   {wide && <aside className="panel" aria-label="Appointment details"><span className="interface-eyebrow panel-caption">APPOINTMENT DETAILS</span>{mine && <MyBooking mine={mine} tz={tz} onCancel={cancel} onConsent={changeConsent} rosterOn={Boolean(st.roster_on)} />}<div className="panel-inner" key={flowKey + (date || '')}>{panelBody}</div></aside>}
   {!wide && <BottomNav view={view} setView={setV} hasBooking={Boolean(mine)} />}
   {!wide && panelOpen && <Sheet label={done ? 'Booking confirmed' : sel ? 'Confirm reservation' : dateLabel(date)} onClose={closePanel}><div key={flowKey}>{panelBody}</div></Sheet>}
+  {studentAccountsEnabled && showAccount && !sel && !busy && <AccountSheet tz={tz} onClose={()=>setShowAccount(false)}/>}
   {showWhatsNew && <WhatsNew onClose={() => setShowWhatsNew(false)} />}
  </div>
 }
